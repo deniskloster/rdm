@@ -1,0 +1,8 @@
+#ifndef OPENSSL_OPENSSLCONF_H  
+#define OPENSSL_OPENSSLCONF_H  
+#define OPENSSL_SYSNAME_WIN32  
+#define OPENSSL_THREADS  
+#define OPENSSL_NO_ASM  
+#define OPENSSL_NO_KRB5  
+#define THIRTY_TWO_BIT  
+#endif  

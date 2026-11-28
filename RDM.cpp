@@ -1,0 +1,97 @@
+//---------------------------------------------------------------------------
+// RDM (RUSdot Mailer) - application entry point.
+// Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
+
+#include <vcl.h>
+#pragma hdrstop
+#include <tchar.h>
+//---------------------------------------------------------------------------
+#include <Vcl.Styles.hpp>
+#include <Vcl.Themes.hpp>
+USEFORM("src\\Unit22.cpp", Form22);
+USEFORM("src\\Unit21.cpp", Form21);
+USEFORM("src\\Unit24.cpp", Form24);
+USEFORM("src\\Unit23.cpp", Form23);
+USEFORM("src\\Unit20.cpp", Form20);
+USEFORM("src\\Unit18.cpp", Form18);
+USEFORM("src\\Unit17.cpp", Form17);
+USEFORM("src\\Unit2.cpp", Form2);
+USEFORM("src\\Unit19.cpp", Form19);
+USEFORM("src\\Unit7.cpp", Form7);
+USEFORM("src\\Unit6.cpp", Form6);
+USEFORM("src\\Unit9.cpp", Form9);
+USEFORM("src\\Unit8.cpp", Form8);
+USEFORM("src\\Unit5.cpp", Form5);
+USEFORM("src\\Unit26.cpp", Form26);
+USEFORM("src\\Unit25.cpp", Form25);
+USEFORM("src\\Unit4.cpp", Form4);
+USEFORM("src\\Unit3.cpp", Form3);
+USEFORM("src\\Unit14.cpp", Form14);
+USEFORM("src\\Unit13.cpp", Form13);
+USEFORM("src\\Unit16.cpp", Form16);
+USEFORM("src\\Unit15.cpp", Form15);
+USEFORM("src\\Unit12.cpp", Form12);
+USEFORM("src\\Unit1.cpp", Form1);
+USEFORM("src\\Unit11.cpp", Form11);
+USEFORM("src\\Unit10.cpp", Form10);
+//---------------------------------------------------------------------------
+int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
+{
+	// OpenSSL (libeay32.dll / ssleay32.dll) is loaded by name at runtime. Restrict the
+	// DLL search to the application directory and System32 so a DLL planted in the
+	// current directory or on PATH can never be picked up instead.
+	typedef BOOL (WINAPI *TSetDefaultDllDirectories)(DWORD);
+	TSetDefaultDllDirectories setDefaultDllDirectories = (TSetDefaultDllDirectories)
+		GetProcAddress(GetModuleHandle(TEXT("kernel32.dll")), "SetDefaultDllDirectories");
+	if (setDefaultDllDirectories)
+		setDefaultDllDirectories(0x00001000 /* LOAD_LIBRARY_SEARCH_DEFAULT_DIRS */);
+
+	try
+	{
+		Application->Initialize();
+		Application->MainFormOnTaskBar = true;
+		Application->CreateForm(__classid(TForm11), &Form11);
+		Application->CreateForm(__classid(TForm2), &Form2);
+		Application->CreateForm(__classid(TForm3), &Form3);
+		Application->CreateForm(__classid(TForm4), &Form4);
+		Application->CreateForm(__classid(TForm5), &Form5);
+		Application->CreateForm(__classid(TForm6), &Form6);
+		Application->CreateForm(__classid(TForm7), &Form7);
+		Application->CreateForm(__classid(TForm8), &Form8);
+		Application->CreateForm(__classid(TForm9), &Form9);
+		Application->CreateForm(__classid(TForm10), &Form10);
+		Application->CreateForm(__classid(TForm12), &Form12);
+		Application->CreateForm(__classid(TForm13), &Form13);
+		Application->CreateForm(__classid(TForm14), &Form14);
+		Application->CreateForm(__classid(TForm15), &Form15);
+		Application->CreateForm(__classid(TForm16), &Form16);
+		Application->CreateForm(__classid(TForm17), &Form17);
+		Application->CreateForm(__classid(TForm18), &Form18);
+		Application->CreateForm(__classid(TForm19), &Form19);
+		Application->CreateForm(__classid(TForm20), &Form20);
+		Application->CreateForm(__classid(TForm21), &Form21);
+		Application->CreateForm(__classid(TForm22), &Form22);
+		Application->CreateForm(__classid(TForm23), &Form23);
+		Application->CreateForm(__classid(TForm24), &Form24);
+		Application->CreateForm(__classid(TForm25), &Form25);
+		Application->CreateForm(__classid(TForm26), &Form26);
+		Application->Run();
+	}
+	catch (Exception &exception)
+	{
+		Application->ShowException(&exception);
+	}
+	catch (...)
+	{
+		try
+		{
+			throw Exception("");
+		}
+		catch (Exception &exception)
+		{
+			Application->ShowException(&exception);
+		}
+	}
+	return 0;
+}
+//---------------------------------------------------------------------------

@@ -1,0 +1,14 @@
+# Keep every file byte-for-byte. The C++Builder sources use CRLF line endings and
+# Windows-1251 / UTF-8-with-BOM encodings that the toolchain relies on, so Git must
+# never normalise line endings or re-encode them.
+* -text
+
+*.dll binary
+*.ico binary
+*.png binary
+*.res binary
+*.bmp binary
+*.dcr binary
+
+# Third-party code should not count towards the repository language statistics.
+third_party/** linguist-vendored
