@@ -1,6 +1,6 @@
 # Additional permission under GNU GPL version 3 section 7
 
-RDM (RUSdot Mailer)
+RDM
 Copyright (C) 2014-2026 Denis Kloster
 
 This program is free software: you can redistribute it and/or modify it under

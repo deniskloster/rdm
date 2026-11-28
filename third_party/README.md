@@ -8,8 +8,7 @@ own license.
 |-----------|-----------|---------|---------|
 | `synapse/` | [Ararat Synapse](http://www.ararat.cz/synapse/) TCP/IP library by Lukas Gebauer (sockets, HTTP, SSL via OpenSSL) | Release 38 | Modified BSD (see the header of each `.pas` file) |
 | `synedit/` | [TurboPack SynEdit](https://github.com/TurboPack/SynEdit) syntax-highlighting editor | `master`, snapshot of 2026-03-30 | MPL 1.1 or LGPL 2.1+ (`synedit/LICENSE`); file headers also allow GPL 2+ |
-| `openssl/include/` | OpenSSL headers (used by the DKIM code in `src/Unit1.cpp`) | 1.0.2u | OpenSSL / SSLeay license (`openssl/LICENSE.txt`) |
-| `openssl/win64/` | OpenSSL 1.0.2u Win64 DLLs (`libeay32.dll`, `ssleay32.dll`), prebuilt by the [Indy project](https://github.com/IndySockets/OpenSSL-Binaries) | 1.0.2u | OpenSSL / SSLeay license |
+| `openssl/win64/` | OpenSSL 1.0.2u Win64 DLLs (`libeay32.dll`, `ssleay32.dll`), prebuilt by the [Indy project](https://github.com/IndySockets/OpenSSL-Binaries). Used by Synapse for SMTP over SSL/TLS; DKIM uses Windows CNG instead | 1.0.2u | OpenSSL / SSLeay license (`openssl/LICENSE.txt`) |
 
 ## Local changes
 
@@ -43,8 +42,7 @@ editors are not needed to build RDM.
 
 ### OpenSSL
 
-The headers are unchanged except `openssl/opensslconf.h`, which is a minimal
-hand-written configuration (`OPENSSL_NO_ASM`, `OPENSSL_NO_KRB5`, `OPENSSL_THREADS`).
+Only the DLLs are vendored; no C++ code includes OpenSSL headers.
 The DLLs are byte-identical to `openssl-1.0.2u-x64_86-win64.zip` from
 IndySockets/OpenSSL-Binaries. `openssl/win64/HashInfo.txt` lists their hashes:
 

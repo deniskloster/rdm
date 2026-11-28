@@ -1,0 +1,18 @@
+@echo off
+rem Builds tests\dkim_selftest.exe with the RAD Studio command-line compiler.
+rem   tests\build-tests.cmd        (run from the repository root)
+setlocal
+if not defined BDS (
+  for /f "tokens=2,*" %%a in ('reg query "HKCU\Software\Embarcadero\BDS\37.0" /v RootDir 2^>nul') do set "BDS=%%b"
+)
+if not defined BDS (
+  for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\WOW6432Node\Embarcadero\BDS\37.0" /v RootDir 2^>nul') do set "BDS=%%b"
+)
+if not defined BDS (
+  echo RAD Studio 13 ^(BDS 37.0^) not found.
+  exit /b 1
+)
+call "%BDS%\bin\rsvars.bat"
+if not exist tests\out mkdir tests\out
+bcc64 -tC -O2 -Isrc -o tests\out\dkim_selftest.exe tests\dkim_selftest.cpp src\Dkim.cpp "%BDS%\lib\win64\release\psdk\BCRYPT.a" "%BDS%\lib\win64\release\psdk\crypt32.a" "%BDS%\lib\win64\release\psdk\DnsAPI.a"
+exit /b %errorlevel%

@@ -1,7 +1,7 @@
 object Form1: TForm1
   Left = 0
   Top = 0
-  Caption = 'RUSdot Mailer'
+  Caption = 'RDM'
   ClientHeight = 567
   ClientWidth = 945
   Color = clBtnFace
@@ -1038,7 +1038,7 @@ object Form1: TForm1
             Margins.Top = 10
             Margins.Right = 10
             Margins.Bottom = 10
-            ActivePage = TabSheet8
+            ActivePage = TabSheet6
             Align = alClient
             Style = tsButtons
             TabOrder = 0
@@ -1499,857 +1499,228 @@ object Form1: TForm1
                 end
               end
             end
-            object TabSheet8: TTabSheet
-              Caption = #1050#1072#1088#1090#1080#1085#1082#1072
-              ImageIndex = 2
-              object PageControl3: TPageControl
-                AlignWithMargins = True
-                Left = 3
-                Top = 3
-                Width = 670
-                Height = 396
-                ActivePage = TabSheet12
-                Align = alClient
-                Style = tsButtons
-                TabOrder = 0
-                object TabSheet10: TTabSheet
-                  Caption = 'JPEG'
-                  object GroupBox16: TGroupBox
-                    Left = 3
-                    Top = 3
-                    Width = 369
-                    Height = 334
-                    Caption = #1053#1072#1089#1090#1088#1086#1081#1082#1080
-                    TabOrder = 0
-                    object SpeedButton37: TSpeedButton
-                      Left = 11
-                      Top = 26
-                      Width = 62
-                      Height = 22
-                      Caption = #1054#1090#1082#1088#1099#1090#1100
-                      OnClick = SpeedButton37Click
-                    end
-                    object SpeedButton21: TSpeedButton
-                      Left = 11
-                      Top = 49
-                      Width = 62
-                      Height = 22
-                      Caption = #1054#1090#1082#1088#1099#1090#1100
-                      OnClick = SpeedButton21Click
-                    end
-                    object Label8: TLabel
-                      Left = 11
-                      Top = 75
-                      Width = 44
-                      Height = 15
-                      Caption = #1057#1089#1099#1083#1082#1072
-                    end
-                    object Id: TLabel
-                      Left = 11
-                      Top = 98
-                      Width = 12
-                      Height = 15
-                      Caption = 'ID'
-                    end
-                    object Label5: TLabel
-                      Left = 11
-                      Top = 121
-                      Width = 50
-                      Height = 15
-                      Caption = 'ID <img>'
-                    end
-                    object Label6: TLabel
-                      Left = 11
-                      Top = 144
-                      Width = 34
-                      Height = 15
-                      Caption = 'Name'
-                    end
-                    object Label121: TLabel
-                      Left = 11
-                      Top = 167
-                      Width = 96
-                      Height = 15
-                      Caption = #1064#1080#1088#1080#1085#1072' '#1087#1086#1083#1086#1090#1085#1072
-                    end
-                    object Label131: TLabel
-                      Left = 11
-                      Top = 190
-                      Width = 92
-                      Height = 15
-                      Caption = #1042#1099#1089#1086#1090#1072' '#1087#1086#1083#1086#1090#1085#1072
-                    end
-                    object Label14: TLabel
-                      Left = 11
-                      Top = 213
-                      Width = 112
-                      Height = 15
-                      Caption = #1057#1084#1077#1097#1077#1085#1080#1077' '#1087#1086' '#1086#1089#1080' X'
-                    end
-                    object Label15: TLabel
-                      Left = 11
-                      Top = 236
-                      Width = 112
-                      Height = 15
-                      Caption = #1057#1084#1077#1097#1077#1085#1080#1077' '#1087#1086' '#1086#1089#1080' Y'
-                    end
-                    object Label16: TLabel
-                      Left = 11
-                      Top = 259
-                      Width = 101
-                      Height = 15
-                      Caption = #1064#1080#1088#1080#1085#1072' '#1082#1072#1088#1090#1080#1085#1082#1080
-                    end
-                    object Label17: TLabel
-                      Left = 11
-                      Top = 282
-                      Width = 49
-                      Height = 15
-                      Caption = #1053#1072#1088#1077#1079#1082#1072
-                    end
-                    object Label18: TLabel
-                      Left = 11
-                      Top = 305
-                      Width = 44
-                      Height = 15
-                      Caption = #1057#1078#1072#1090#1080#1077
-                    end
-                    object Label19: TLabel
-                      Left = 264
-                      Top = 75
-                      Width = 44
-                      Height = 15
-                      Caption = #1060#1086#1088#1084#1072#1090
-                    end
-                    object Label20: TLabel
-                      Left = 264
-                      Top = 121
-                      Width = 41
-                      Height = 15
-                      Caption = #1056#1072#1079#1088#1077#1079
-                    end
-                    object Edit15: TEdit
-                      Left = 79
-                      Top = 26
-                      Width = 162
-                      Height = 23
-                      TabOrder = 0
-                      OnChange = Edit15Change
-                    end
-                    object RadioButton7: TRadioButton
-                      Left = 255
-                      Top = 29
-                      Width = 98
-                      Height = 17
-                      Caption = #1048#1079#1086#1073#1088#1072#1078#1077#1085#1080#1077
-                      Checked = True
-                      TabOrder = 20
-                      TabStop = True
-                      OnClick = RadioButton7Click
-                    end
-                    object RadioButton8: TRadioButton
-                      Left = 255
-                      Top = 52
-                      Width = 98
-                      Height = 17
-                      Caption = #1044#1080#1088#1077#1082#1090#1086#1088#1080#1103
-                      TabOrder = 21
-                      OnClick = RadioButton8Click
-                    end
-                    object Edit10: TEdit
-                      Left = 79
-                      Top = 49
-                      Width = 162
-                      Height = 23
-                      TabOrder = 1
-                      OnChange = Edit10Change
-                    end
-                    object Edit18: TEdit
-                      Left = 79
-                      Top = 72
-                      Width = 162
-                      Height = 23
-                      TabOrder = 2
-                      OnChange = Edit18Change
-                    end
-                    object Edit13: TEdit
-                      Left = 79
-                      Top = 95
-                      Width = 162
-                      Height = 23
-                      TabOrder = 3
-                      OnChange = Edit13Change
-                    end
-                    object Edit29: TEdit
-                      Left = 136
-                      Top = 302
-                      Width = 50
-                      Height = 23
-                      TabOrder = 18
-                      OnChange = Edit29Change
-                    end
-                    object Edit30: TEdit
-                      Left = 191
-                      Top = 302
-                      Width = 50
-                      Height = 23
-                      TabOrder = 19
-                      OnChange = Edit30Change
-                    end
-                    object Edit32: TEdit
-                      Left = 191
-                      Top = 279
-                      Width = 50
-                      Height = 23
-                      TabOrder = 17
-                      OnChange = Edit32Change
-                    end
-                    object Edit31: TEdit
-                      Left = 136
-                      Top = 279
-                      Width = 50
-                      Height = 23
-                      TabOrder = 16
-                      OnChange = Edit31Change
-                    end
-                    object Edit23: TEdit
-                      Left = 136
-                      Top = 256
-                      Width = 50
-                      Height = 23
-                      TabOrder = 14
-                      OnChange = Edit23Change
-                    end
-                    object Edit27: TEdit
-                      Left = 136
-                      Top = 233
-                      Width = 50
-                      Height = 23
-                      TabOrder = 12
-                      OnChange = Edit27Change
-                    end
-                    object Edit28: TEdit
-                      Left = 191
-                      Top = 233
-                      Width = 50
-                      Height = 23
-                      TabOrder = 13
-                      OnChange = Edit28Change
-                    end
-                    object Edit24: TEdit
-                      Left = 191
-                      Top = 256
-                      Width = 50
-                      Height = 23
-                      TabOrder = 15
-                      OnChange = Edit24Change
-                    end
-                    object Edit26: TEdit
-                      Left = 191
-                      Top = 210
-                      Width = 50
-                      Height = 23
-                      TabOrder = 11
-                      OnChange = Edit26Change
-                    end
-                    object Edit25: TEdit
-                      Left = 136
-                      Top = 210
-                      Width = 50
-                      Height = 23
-                      TabOrder = 10
-                      OnChange = Edit25Change
-                    end
-                    object Edit21: TEdit
-                      Left = 136
-                      Top = 187
-                      Width = 50
-                      Height = 23
-                      TabOrder = 8
-                      OnChange = Edit21Change
-                    end
-                    object Edit19: TEdit
-                      Left = 136
-                      Top = 164
-                      Width = 50
-                      Height = 23
-                      TabOrder = 6
-                      OnChange = Edit19Change
-                    end
-                    object Edit20: TEdit
-                      Left = 191
-                      Top = 164
-                      Width = 50
-                      Height = 23
-                      TabOrder = 7
-                      OnChange = Edit20Change
-                    end
-                    object Edit22: TEdit
-                      Left = 191
-                      Top = 187
-                      Width = 50
-                      Height = 23
-                      TabOrder = 9
-                      OnChange = Edit22Change
-                    end
-                    object Edit40: TEdit
-                      Left = 79
-                      Top = 141
-                      Width = 162
-                      Height = 23
-                      TabOrder = 5
-                      OnChange = Edit40Change
-                    end
-                    object Edit14: TEdit
-                      Left = 79
-                      Top = 118
-                      Width = 162
-                      Height = 23
-                      TabOrder = 4
-                      OnChange = Edit14Change
-                    end
-                    object ComboBox15: TComboBox
-                      Left = 256
-                      Top = 95
-                      Width = 97
-                      Height = 23
-                      Style = csDropDownList
-                      ItemIndex = 0
-                      TabOrder = 22
-                      Text = 'Device'
-                      OnSelect = ComboBox15Select
-                      Items.Strings = (
-                        'Device'
-                        '1bit'
-                        '4bit'
-                        '8bit'
-                        '15bit'
-                        '16bit'
-                        '24bit'
-                        '32bit')
-                    end
-                    object ComboBox6: TComboBox
-                      Left = 255
-                      Top = 141
-                      Width = 98
-                      Height = 23
-                      Style = csDropDownList
-                      ItemIndex = 0
-                      TabOrder = 23
-                      Text = #1043#1086#1088#1080#1079#1086#1085#1090#1072#1083#1100#1085#1099#1081
-                      OnSelect = ComboBox6Select
-                      Items.Strings = (
-                        #1043#1086#1088#1080#1079#1086#1085#1090#1072#1083#1100#1085#1099#1081
-                        #1042#1077#1088#1090#1080#1082#1072#1083#1100#1085#1099#1081
-                        #1056#1077#1096#1077#1090#1082#1072)
-                    end
-                  end
-                  object GroupBox6123: TGroupBox
-                    Left = 378
-                    Top = 3
-                    Width = 191
-                    Height = 136
-                    Caption = #1056#1072#1079#1084#1077#1088' '#1082#1072#1088#1090#1080#1085#1082#1080
-                    TabOrder = 1
-                    object Label21: TLabel
-                      Left = 16
-                      Top = 24
-                      Width = 88
-                      Height = 15
-                      Caption = #1054#1088#1080#1075#1080#1085#1072#1083#1100#1085#1099#1081':'
-                    end
-                    object Label35: TLabel
-                      Left = 16
-                      Top = 45
-                      Width = 3
-                      Height = 15
-                    end
-                    object Label23: TLabel
-                      Left = 16
-                      Top = 66
-                      Width = 106
-                      Height = 15
-                      Caption = #1055#1086#1089#1083#1077' '#1080#1079#1084#1077#1085#1077#1085#1080#1081':'
-                    end
-                    object Label37: TLabel
-                      Left = 16
-                      Top = 87
-                      Width = 3
-                      Height = 15
-                    end
-                    object Label38: TLabel
-                      Left = 16
-                      Top = 108
-                      Width = 3
-                      Height = 15
-                    end
-                  end
-                end
-                object TabSheet11: TTabSheet
-                  Caption = 'GIF'
-                  ImageIndex = 1
-                  object SpeedButton82: TSpeedButton
-                    Left = 295
-                    Top = 26
-                    Width = 74
-                    Height = 22
-                    Caption = #1054#1090#1082#1088#1099#1090#1100
-                    OnClick = SpeedButton82Click
-                  end
-                  object SpeedButton20: TSpeedButton
-                    Left = 295
-                    Top = 78
-                    Width = 74
-                    Height = 22
-                    Caption = #1054#1090#1082#1088#1099#1090#1100
-                    OnClick = SpeedButton20Click
-                  end
-                  object Label4: TLabel
-                    Left = 3
-                    Top = 107
-                    Width = 44
-                    Height = 15
-                    Caption = #1057#1089#1099#1083#1082#1072
-                  end
-                  object SpeedButton85: TSpeedButton
-                    Left = 295
-                    Top = 128
-                    Width = 74
-                    Height = 22
-                    Caption = #1055#1088#1086#1089#1084#1086#1090#1088
-                    OnClick = SpeedButton85Click
-                  end
-                  object Label22: TLabel
-                    Left = 3
-                    Top = 157
-                    Width = 66
-                    Height = 15
-                    Caption = #1056#1072#1079#1084#1077#1088' (%)'
-                  end
-                  object Label24: TLabel
-                    Left = 128
-                    Top = 157
-                    Width = 66
-                    Height = 15
-                    Caption = #1057#1078#1072#1090#1080#1077' (%)'
-                  end
-                  object RadioButton5: TRadioButton
-                    Left = 3
-                    Top = 3
-                    Width = 126
-                    Height = 17
-                    Caption = #1055#1091#1089#1090#1100' '#1076#1086' '#1082#1072#1088#1090#1080#1085#1082#1080
-                    Checked = True
-                    TabOrder = 0
-                    TabStop = True
-                    OnClick = RadioButton5Click
-                  end
-                  object Edit65: TEdit
-                    Left = 3
-                    Top = 26
-                    Width = 286
-                    Height = 23
-                    TabOrder = 1
-                    OnChange = Edit65Change
-                  end
-                  object RadioButton6: TRadioButton
-                    Left = 3
-                    Top = 55
-                    Width = 148
-                    Height = 17
-                    Caption = #1055#1091#1090#1100' '#1076#1086' '#1076#1080#1088#1077#1082#1090#1086#1088#1080#1080
-                    TabOrder = 2
-                    OnClick = RadioButton6Click
-                  end
-                  object Edit9: TEdit
-                    Left = 3
-                    Top = 78
-                    Width = 286
-                    Height = 23
-                    TabOrder = 3
-                    OnChange = Edit9Change
-                  end
-                  object Edit67: TEdit
-                    Left = 3
-                    Top = 128
-                    Width = 286
-                    Height = 23
-                    TabOrder = 4
-                    OnChange = Edit67Change
-                  end
-                  object Edit68: TEdit
-                    Left = 3
-                    Top = 178
-                    Width = 44
-                    Height = 23
-                    TabOrder = 5
-                    OnChange = Edit68Change
-                  end
-                  object Edit69: TEdit
-                    Left = 53
-                    Top = 178
-                    Width = 44
-                    Height = 23
-                    TabOrder = 6
-                    OnChange = Edit69Change
-                  end
-                  object Edit70: TEdit
-                    Left = 128
-                    Top = 178
-                    Width = 44
-                    Height = 23
-                    TabOrder = 7
-                    OnChange = Edit70Change
-                  end
-                  object Edit71: TEdit
-                    Left = 178
-                    Top = 178
-                    Width = 44
-                    Height = 23
-                    TabOrder = 8
-                    OnChange = Edit71Change
-                  end
-                end
-                object TabSheet12: TTabSheet
-                  Caption = #1058#1077#1082#1089#1090
-                  ImageIndex = 2
-                  object GroupBox3: TGroupBox
-                    Left = 0
-                    Top = 3
-                    Width = 161
-                    Height = 278
-                    Caption = #1053#1072#1089#1090#1088#1086#1081#1082#1072' '#1096#1088#1080#1092#1090#1072
-                    TabOrder = 0
-                    object Label25: TLabel
-                      Left = 32
-                      Top = 19
-                      Width = 9
-                      Height = 15
-                      Caption = 'R'
-                    end
-                    object Label26: TLabel
-                      Left = 76
-                      Top = 19
-                      Width = 9
-                      Height = 15
-                      Caption = 'G'
-                    end
-                    object Label27: TLabel
-                      Left = 120
-                      Top = 19
-                      Width = 8
-                      Height = 15
-                      Caption = 'B'
-                    end
-                    object Label28: TLabel
-                      Left = 24
-                      Top = 98
-                      Width = 85
-                      Height = 15
-                      Caption = #1042#1099#1088#1072#1074#1085#1080#1074#1072#1085#1080#1077
-                    end
-                    object Label29: TLabel
-                      Left = 24
-                      Top = 148
-                      Width = 69
-                      Height = 15
-                      Caption = #1053#1072#1095#1077#1088#1090#1072#1085#1080#1077
-                    end
-                    object Label30: TLabel
-                      Left = 16
-                      Top = 201
-                      Width = 44
-                      Height = 15
-                      Caption = #1056#1072#1079#1084#1077#1088
-                    end
-                    object Label31: TLabel
-                      Left = 16
-                      Top = 227
-                      Width = 90
-                      Height = 15
-                      Caption = #1057#1084#1077#1097#1077#1085#1080#1077' (X,Y)'
-                    end
-                    object Edit46: TEdit
-                      Left = 17
-                      Top = 40
-                      Width = 40
-                      Height = 23
-                      TabOrder = 0
-                      OnChange = Edit46Change
-                    end
-                    object Edit47: TEdit
-                      Left = 62
-                      Top = 40
-                      Width = 40
-                      Height = 23
-                      TabOrder = 1
-                      OnChange = Edit47Change
-                    end
-                    object Edit48: TEdit
-                      Left = 108
-                      Top = 40
-                      Width = 40
-                      Height = 23
-                      TabOrder = 2
-                      OnChange = Edit48Change
-                    end
-                    object Edit49: TEdit
-                      Left = 17
-                      Top = 69
-                      Width = 40
-                      Height = 23
-                      TabOrder = 3
-                      OnChange = Edit49Change
-                    end
-                    object Edit50: TEdit
-                      Left = 63
-                      Top = 69
-                      Width = 40
-                      Height = 23
-                      TabOrder = 4
-                      OnChange = Edit50Change
-                    end
-                    object Edit51: TEdit
-                      Left = 108
-                      Top = 69
-                      Width = 40
-                      Height = 23
-                      TabOrder = 5
-                      OnChange = Edit51Change
-                    end
-                    object ComboBox19: TComboBox
-                      Left = 13
-                      Top = 119
-                      Width = 132
-                      Height = 23
-                      Style = csDropDownList
-                      TabOrder = 6
-                      OnSelect = ComboBox19Select
-                    end
-                    object ComboBox20: TComboBox
-                      Left = 13
-                      Top = 169
-                      Width = 132
-                      Height = 23
-                      Style = csDropDownList
-                      TabOrder = 7
-                      OnSelect = ComboBox20Select
-                    end
-                    object Edit52: TEdit
-                      Left = 67
-                      Top = 198
-                      Width = 36
-                      Height = 23
-                      TabOrder = 8
-                      OnChange = Edit52Change
-                    end
-                    object Edit53: TEdit
-                      Left = 109
-                      Top = 198
-                      Width = 36
-                      Height = 23
-                      TabOrder = 9
-                      OnChange = Edit53Change
-                    end
-                    object Edit54: TEdit
-                      Left = 25
-                      Top = 248
-                      Width = 57
-                      Height = 23
-                      TabOrder = 10
-                      OnChange = Edit54Change
-                    end
-                    object Edit55: TEdit
-                      Left = 88
-                      Top = 248
-                      Width = 57
-                      Height = 23
-                      TabOrder = 11
-                      OnChange = Edit55Change
-                    end
-                  end
-                  object GroupBox6: TGroupBox
-                    Left = 167
-                    Top = 192
-                    Width = 242
-                    Height = 89
-                    Caption = #1058#1077#1082#1089#1090
-                    TabOrder = 1
-                    object RichEdit6: TRichEdit
-                      AlignWithMargins = True
-                      Left = 5
-                      Top = 20
-                      Width = 232
-                      Height = 64
-                      Align = alClient
-                      Font.Charset = RUSSIAN_CHARSET
-                      Font.Color = clWindowText
-                      Font.Height = -12
-                      Font.Name = 'Arial'
-                      Font.Style = []
-                      ParentFont = False
-                      TabOrder = 0
-                      Zoom = 100
-                    end
-                  end
-                  object GroupBox7: TGroupBox
-                    Left = 167
-                    Top = 3
-                    Width = 242
-                    Height = 183
-                    Caption = #1055#1088#1086#1092#1080#1083#1080
-                    TabOrder = 2
-                    object SpeedButton70: TSpeedButton
-                      Left = 16
-                      Top = 32
-                      Width = 73
-                      Height = 22
-                      Caption = #1044#1086#1073#1072#1074#1080#1090#1100
-                      OnClick = SpeedButton70Click
-                    end
-                    object SpeedButton71: TSpeedButton
-                      Left = 16
-                      Top = 60
-                      Width = 73
-                      Height = 22
-                      Caption = #1059#1076#1072#1083#1080#1090#1100
-                      OnClick = SpeedButton71Click
-                    end
-                    object SpeedButton72: TSpeedButton
-                      Left = 16
-                      Top = 88
-                      Width = 73
-                      Height = 22
-                      Caption = #1057#1086#1093#1088#1072#1085#1080#1090#1100
-                      OnClick = SpeedButton72Click
-                    end
-                    object SpeedButton69: TSpeedButton
-                      Left = 16
-                      Top = 116
-                      Width = 73
-                      Height = 22
-                      Caption = #1055#1086#1082#1072#1079#1072#1090#1100
-                      OnClick = SpeedButton69Click
-                    end
-                    object SpeedButton68: TSpeedButton
-                      Left = 16
-                      Top = 144
-                      Width = 73
-                      Height = 22
-                      Caption = #1064#1088#1080#1092#1090#1099
-                      OnClick = SpeedButton68Click
-                    end
-                    object CheckListBox8: TCheckListBox
-                      AlignWithMargins = True
-                      Left = 101
-                      Top = 20
-                      Width = 136
-                      Height = 158
-                      OnClickCheck = CheckListBox8ClickCheck
-                      Align = alRight
-                      ItemHeight = 15
-                      TabOrder = 0
-                      OnClick = CheckListBox8Click
-                    end
-                  end
-                end
-              end
-            end
             object TabSheet30: TTabSheet
               Caption = 'DKIM'
               ImageIndex = 3
-              object Label32: TLabel
+              object CheckBox21: TCheckBox
                 Left = 3
                 Top = 6
-                Width = 38
-                Height = 15
+                Width = 260
+                Height = 17
+                Caption = #1055#1086#1076#1087#1080#1089#1099#1074#1072#1090#1100' '#1087#1080#1089#1100#1084#1072' DKIM'
+                TabOrder = 0
+                OnClick = CheckBox21Click
+              end
+              object LabelDkimKeys: TLabel
+                Left = 3
+                Top = 34
+                Caption = #1057#1086#1093#1088#1072#1085#1105#1085#1085#1099#1077' '#1082#1083#1102#1095#1080
+              end
+              object DkimKeyList: TComboBox
+                Left = 130
+                Top = 30
+                Width = 200
+                Height = 23
+                Style = csDropDownList
+                TabOrder = 1
+                OnSelect = DkimKeyListSelect
+              end
+              object DkimDeleteBtn: TSpeedButton
+                Left = 336
+                Top = 30
+                Width = 110
+                Height = 23
+                Caption = #1059#1076#1072#1083#1080#1090#1100' '#1082#1083#1102#1095
+                OnClick = DkimDeleteBtnClick
+              end
+              object Label32: TLabel
+                Left = 3
+                Top = 64
                 Caption = #1044#1086#1084#1077#1085
               end
+              object Edit59: TEdit
+                Left = 130
+                Top = 60
+                Width = 200
+                Height = 23
+                TabOrder = 2
+                OnChange = DkimFieldsChange
+              end
+              object Label53: TLabel
+                Left = 340
+                Top = 64
+                Caption = #1057#1077#1083#1077#1082#1090#1086#1088
+              end
+              object Edit35: TEdit
+                Left = 400
+                Top = 60
+                Width = 120
+                Height = 23
+                TabOrder = 3
+                OnChange = DkimFieldsChange
+              end
+              object LabelDkimBits: TLabel
+                Left = 3
+                Top = 94
+                Caption = #1044#1083#1080#1085#1072' '#1082#1083#1102#1095#1072
+              end
+              object DkimBits: TComboBox
+                Left = 130
+                Top = 90
+                Width = 80
+                Height = 23
+                Style = csDropDownList
+                ItemIndex = 1
+                TabOrder = 4
+                Text = '2048'
+                Items.Strings = (
+                  '1024'
+                  '2048'
+                  '4096')
+              end
               object SpeedButton75: TSpeedButton
-                Left = 179
-                Top = 3
-                Width = 102
-                Height = 22
-                Caption = #1043#1077#1085#1077#1088#1080#1088#1086#1074#1072#1090#1100
+                Left = 216
+                Top = 90
+                Width = 110
+                Height = 23
+                Caption = #1057#1086#1079#1076#1072#1090#1100' '#1082#1083#1102#1095
                 OnClick = SpeedButton75Click
               end
               object SpeedButton76: TSpeedButton
-                Left = 287
-                Top = 3
-                Width = 81
-                Height = 22
+                Left = 332
+                Top = 90
+                Width = 90
+                Height = 23
                 Caption = #1057#1086#1093#1088#1072#1085#1080#1090#1100
                 OnClick = SpeedButton76Click
               end
-              object Label52: TLabel
-                Left = 3
-                Top = 183
-                Width = 64
-                Height = 15
-                Caption = 'TXT '#1079#1072#1087#1080#1089#1100
-              end
-              object Label53: TLabel
-                Left = 3
-                Top = 233
-                Width = 55
-                Height = 15
-                Caption = #1057#1077#1083#1077#1082#1090#1086#1088
-              end
-              object Edit59: TEdit
-                Left = 52
-                Top = 3
-                Width = 121
+              object DkimCheckBtn: TSpeedButton
+                Left = 428
+                Top = 90
+                Width = 92
                 Height = 23
-                TabOrder = 0
-              end
-              object CheckBox21: TCheckBox
-                Left = 374
-                Top = 6
-                Width = 137
-                Height = 17
-                Caption = #1048#1089#1087#1086#1083#1100#1079#1086#1074#1072#1090#1100' DKIM'
-                TabOrder = 1
-                OnClick = CheckBox21Click
+                Caption = #1055#1088#1086#1074#1077#1088#1080#1090#1100
+                OnClick = DkimCheckBtnClick
               end
               object GroupBox8: TGroupBox
                 Left = 0
-                Top = 32
-                Width = 513
-                Height = 145
-                Caption = 'Private key'
-                TabOrder = 2
+                Top = 122
+                Width = 336
+                Height = 142
+                Caption = #1047#1072#1082#1088#1099#1090#1099#1081' '#1082#1083#1102#1095' (PEM)'
+                TabOrder = 5
                 object RichEdit8: TRichEdit
                   AlignWithMargins = True
                   Left = 5
                   Top = 20
-                  Width = 503
-                  Height = 120
+                  Width = 326
+                  Height = 117
                   Align = alClient
-                  Font.Charset = RUSSIAN_CHARSET
+                  Font.Charset = DEFAULT_CHARSET
                   Font.Color = clWindowText
                   Font.Height = -12
-                  Font.Name = 'Arial'
+                  Font.Name = 'Consolas'
+                  Font.Style = []
+                  ParentFont = False
+                  PlainText = True
+                  ScrollBars = ssVertical
+                  TabOrder = 0
+                  Zoom = 100
+                  OnChange = DkimFieldsChange
+                end
+              end
+              object DmarcGroup: TGroupBox
+                Left = 342
+                Top = 122
+                Width = 330
+                Height = 142
+                Caption = 'DMARC'
+                TabOrder = 6
+                object LabelDmarcPolicy: TLabel
+                  Left = 10
+                  Top = 26
+                  Caption = #1055#1086#1083#1080#1090#1080#1082#1072
+                end
+                object DmarcPolicy: TComboBox
+                  Left = 110
+                  Top = 22
+                  Width = 210
+                  Height = 23
+                  Style = csDropDownList
+                  ItemIndex = 0
+                  TabOrder = 0
+                  Text = 'none - '#1090#1086#1083#1100#1082#1086' '#1086#1090#1095#1105#1090#1099
+                  OnSelect = DmarcChange
+                  Items.Strings = (
+                    'none - '#1090#1086#1083#1100#1082#1086' '#1086#1090#1095#1105#1090#1099
+                    'quarantine - '#1074' '#1089#1087#1072#1084
+                    'reject - '#1086#1090#1082#1083#1086#1085#1103#1090#1100)
+                end
+                object LabelDmarcRua: TLabel
+                  Left = 10
+                  Top = 56
+                  Caption = #1054#1090#1095#1105#1090#1099' (rua)'
+                end
+                object DmarcRua: TEdit
+                  Left = 110
+                  Top = 52
+                  Width = 210
+                  Height = 23
+                  TabOrder = 1
+                  TextHint = 'dmarc@'#1074#1072#1096'-'#1076#1086#1084#1077#1085
+                  OnChange = DmarcChange
+                end
+                object LabelDmarcPct: TLabel
+                  Left = 10
+                  Top = 86
+                  Caption = #1055#1088#1086#1094#1077#1085#1090' (pct)'
+                end
+                object DmarcPct: TEdit
+                  Left = 110
+                  Top = 82
+                  Width = 50
+                  Height = 23
+                  NumbersOnly = True
+                  TabOrder = 2
+                  Text = '100'
+                  OnChange = DmarcChange
+                end
+                object DmarcStrict: TCheckBox
+                  Left = 10
+                  Top = 116
+                  Width = 310
+                  Height = 17
+                  Caption = #1057#1090#1088#1086#1075#1086#1077' '#1074#1099#1088#1072#1074#1085#1080#1074#1072#1085#1080#1077' (adkim=s, aspf=s)'
+                  TabOrder = 3
+                  OnClick = DmarcChange
+                end
+              end
+              object DkimDnsGroup: TGroupBox
+                Left = 0
+                Top = 270
+                Width = 672
+                Height = 126
+                Anchors = [akLeft, akTop, akRight, akBottom]
+                Caption = 'DNS-'#1079#1072#1087#1080#1089#1080' '#1080' '#1087#1088#1086#1074#1077#1088#1082#1072
+                TabOrder = 7
+                object DkimDnsMemo: TMemo
+                  AlignWithMargins = True
+                  Left = 5
+                  Top = 20
+                  Width = 662
+                  Height = 101
+                  Align = alClient
+                  Font.Charset = DEFAULT_CHARSET
+                  Font.Color = clWindowText
+                  Font.Height = -12
+                  Font.Name = 'Consolas'
                   Font.Style = []
                   ParentFont = False
                   ReadOnly = True
                   ScrollBars = ssBoth
                   TabOrder = 0
-                  Zoom = 100
+                  WordWrap = False
                 end
-              end
-              object Edit34: TEdit
-                Left = 3
-                Top = 204
-                Width = 507
-                Height = 23
-                TabOrder = 3
-              end
-              object Edit35: TEdit
-                Left = 3
-                Top = 254
-                Width = 170
-                Height = 23
-                TabOrder = 4
               end
             end
           end
@@ -2626,8 +1997,8 @@ object Form1: TForm1
           object GroupBox19: TGroupBox
             Left = 24
             Top = 191
-            Width = 233
-            Height = 202
+            Width = 330
+            Height = 236
             Caption = #1056#1077#1076#1072#1082#1090#1086#1088' '#1073#1072#1079#1099
             TabOrder = 2
             object SpeedButton17: TSpeedButton
@@ -2725,6 +2096,21 @@ object Form1: TForm1
               Smooth = True
               Step = 1
               TabOrder = 3
+            end
+            object Label42: TLabel
+              AlignWithMargins = True
+              Left = 12
+              Top = 214
+              Width = 209
+              Height = 15
+              Margins.Left = 10
+              Margins.Top = 0
+              Margins.Right = 10
+              Margins.Bottom = 6
+              Align = alBottom
+              AutoSize = False
+              EllipsisPosition = epEndEllipsis
+              ShowHint = True
             end
           end
           object GroupBox10: TGroupBox
@@ -3149,8 +2535,6 @@ object Form1: TForm1
       'RESYM_OPEN'
       'RESYM_CLOSE'
       'STR_INVIS'
-      'IMAGE'
-      'GIF'
       'MESSAGE'
       'USER_'
       'RND_SYMBOLS'
@@ -3213,11 +2597,6 @@ object Form1: TForm1
     Left = 728
     Top = 325
   end
-  object OpenImage: TOpenDialog
-    OnCanClose = OpenImageCanClose
-    Left = 886
-    Top = 325
-  end
   object BlackListOpen: TOpenDialog
     OnCanClose = BlackListOpenCanClose
     Left = 888
@@ -3274,11 +2653,6 @@ object Form1: TForm1
       Caption = #1054#1073#1085#1091#1083#1080#1090#1100
       OnClick = N10Click
     end
-  end
-  object OpenPreGif: TOpenDialog
-    OnCanClose = OpenPreGifCanClose
-    Left = 888
-    Top = 85
   end
   object ImageList1: TImageList
     Left = 758
@@ -3450,8 +2824,6 @@ object Form1: TForm1
       'RESYM_OPEN'
       'RESYM_CLOSE'
       'STR_INVIS'
-      'IMAGE'
-      'GIF'
       'MESSAGE'
       'USER_'
       'RND_SYMBOLS'
@@ -3485,8 +2857,6 @@ object Form1: TForm1
       '{%RESYM_OPEN%}'
       '{%RESYM_CLOSE%}'
       '{%STR_INVIS%}'
-      '{%IMAGE%}'
-      '{%GIF%}'
       '{%MESSAGE%}'
       '{%USER_MACROSNAME(1;1)%}'
       '{%RND_SYMBOLS(1;5-10)%}'
@@ -3540,8 +2910,6 @@ object Form1: TForm1
       'RESYM_OPEN'
       'RESYM_CLOSE'
       'STR_INVIS'
-      'IMAGE'
-      'GIF'
       'MESSAGE'
       'USER_'
       'RND_SYMBOLS'
@@ -3575,8 +2943,6 @@ object Form1: TForm1
       '{%RESYM_OPEN%}'
       '{%RESYM_CLOSE%}'
       '{%STR_INVIS%}'
-      '{%IMAGE%}'
-      '{%GIF%}'
       '{%MESSAGE%}'
       '{%USER_MACROSNAME(1;1)%}'
       '{%RND_SYMBOLS(1;5-10)%}'
@@ -3622,9 +2988,7 @@ object Form1: TForm1
       'ENCODING'
       'FROM_ADDRESS'
       'FROM_NAME'
-      'GIF'
       'HEX'
-      'IMAGE'
       'LOGIN'
       'MESSAGE'
       'MULTI'
@@ -3712,13 +3076,5 @@ object Form1: TForm1
 
     Left = 368
     Top = 365
-  end
-  object Label42: TLabel
-    Left = 10
-    Top = 10
-    Width = 300
-    Height = 15
-    Caption = ''
-    Visible = False
   end
 end

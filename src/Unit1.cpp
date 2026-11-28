@@ -14,7 +14,6 @@ USEFORM("Unit24.cpp", Form24);
 #include "Unit8.h"
 #include "Unit9.h"
 #include "Unit10.h"
-#include "Unit11.h"
 #include "Unit12.h"
 #include "Unit13.h"
 #include "Unit14.h"
@@ -22,16 +21,12 @@ USEFORM("Unit24.cpp", Form24);
 #include "Unit16.h"
 #include "Unit18.h"
 #include "Unit19.h"
-#include "Unit20.h"
-#include "Unit21.h"
 #include "Unit22.h"
 #include "Unit23.h"
 #include "Unit24.h"
 #include "Unit26.h"
 #include <IniFiles.hpp>
 #include <string>
-#include <jpeg.hpp>
-#include "GIFImg.hpp"
 #include <Graphics.hpp>
 #include <Windns.h>
 #include <iostream>
@@ -39,9 +34,11 @@ USEFORM("Unit24.cpp", Form24);
 #include "FileCtrl.hpp"
 
 #include <iphlpapi.h>
-#include "openssl/bio.h"
-#include "openssl/buffer.h"
-#include "openssl/ssl.h"
+#include "Dkim.h"
+#include "BaseTools.h"
+#include <vector>
+#include <functional>
+#include <unordered_set>
 #include "httpsend.hpp"
 #include "time.h"
 #include <mmsystem.h>
@@ -63,19 +60,12 @@ TForm1 *Form1;
 // подключаем стандартное пространство имен
 using namespace std;
 
-typedef struct {
-	char *key;
-	char *value;
-} stringpair;
-
 HANDLE hMutex[201][60]; // объявляем мьютекс 201й общий
 HANDLE MacrosMutex[200][100]; // Мьютекс для пользовательских макросов
 TStringList *MacrosMemory[200][100];
-TPicture *picture = new TPicture();
 String CheckLang[108], Form1Lang[100];
 TStringList *tableInsideCompany[200];
 TStringList *tableAllBases;
-TPicture *MemoryPic[200];
 int timerSpeedMin[200][60];
 int indexTimerSpeedMin[200];
 String GeneratedNameLogs[200];
@@ -138,37 +128,6 @@ typedef struct {
 } TStatistics;
 
 typedef struct {
-	String Pic;
-	String Link;
-	int PatternWidthOt;
-	int PatternWidthDo;
-	int PatternHeightOt;
-	int PatternHeightDo;
-	int ImageWidthOt;
-	int ImageWidthDo;
-	int MoveXOt;
-	int MoveXDo;
-	int MoveYOt;
-	int MoveYDo;
-	int CompressOt;
-	int CompressDo;
-	int CutOt;
-	int CutDo;
-	String Contetns;
-	int pixelFormat;
-	String fonts[1000];
-	int countFonts;
-	String text[100];
-	int countText;
-	String GIFPath;
-	String GIFLink;
-	int GIFFrom;
-	int GIFDo;
-	int GIFCompressFrom;
-	int GIFCompressDo;
-} ImageMacros;
-
-typedef struct {
 	/* bool UseChangeProxy;
 	 int CountChangeProxy;
 	 String AutoDetectedServer;
@@ -211,7 +170,6 @@ typedef struct {
 	int CountMessages;
 	int CountHeaders;
 	int IndexCompany;
-	ImageMacros Img;
 	int TOBCCOt;
 	int TOBCCDo;
 	String nameCompany;
@@ -235,12 +193,6 @@ typedef struct {
 	bool socksResolver;
 	int heloEhloIndex; // для MX
 	String recipients;
-	bool gifFileOrFolder;
-	bool picFileOrFolder;
-	int indexCutMode; // тип разреза у image
-	String idImageGen1;
-	String idImageGen2;
-	String nameImageGen;
 	bool Autodetected;
 	String SelectMx;
 	String FilterText[50][100];
@@ -261,24 +213,12 @@ typedef struct {
 	String Path;
 } DataFromServer;
 
-
-
 ThreadData *globalTd[200][1000];
 TStatistics *globalStats;
 TStringList *invalidAccounts;
 
 // Функции
 
-stringpair **relaxed_header_canon(stringpair * *headers, int headerc);
-char *relaxed_body_canon(char*body);
-char *relaxed_body_canon_line(char*line);
-
-char *rtrim_lines(char*str);
-char *rtrim(char*str);
-char *ltrim(char*str);
-char *wrap(char*str, int len);
-int rsa_read_pem(RSA * *rsa, char*buff, int len);
-char *base64_encode(const unsigned char*input, int length);
 
 String MyTimeString(TDateTime time) {
 	String ret = "";
@@ -354,674 +294,6 @@ String MyDateTimeString(TDateTime datetime) {
 	return ret;
 }
 
-// ФУНКЦИИ DKIM
-stringpair **relaxed_header_canon(stringpair **headers, int headerc) {
-	int i = 0;
-	int e = 0;
-
-	/* Copy all headers */
-	stringpair **new_headers =
-		(stringpair * *)malloc(sizeof(stringpair*)*headerc + 1);
-
-	for (i = 0; i < headerc; ++i) {
-		int key_len = strlen(headers[i]->key);
-		int val_len = strlen(headers[i]->value);
-
-		new_headers[i] = (stringpair*)malloc(sizeof(stringpair));
-		new_headers[i]->key = (char*)malloc(key_len + 1);
-		new_headers[i]->value = (char*)malloc(val_len + 1);
-
-		memcpy(new_headers[i]->key, headers[i]->key, key_len + 1);
-		memcpy(new_headers[i]->value, headers[i]->value, val_len + 1);
-	}
-
-	/* Convert all header field names (not the header field values) to
-	 lowercase.  For example, convert "SUBJect: AbC" to "subject: AbC". */
-	for (i = 0; i < headerc; ++i) {
-		int key_len = strlen(new_headers[i]->key);
-
-		for (e = 0; e < key_len; ++e) {
-			new_headers[i]->key[e] = tolower(new_headers[i]->key[e]);
-		}
-	}
-
-	/* Unfold all header field continuation lines as described in
-	 [RFC2822]; in particular, lines with terminators embedded in
-	 continued header field values (that is, CRLF sequences followed by
-	 WSP) MUST be interpreted without the CRLF.  Implementations MUST
-	 NOT remove the CRLF at the end of the header field value. */
-	for (i = 0; i < headerc; ++i) {
-		int val_len = strlen(new_headers[i]->value);
-		int new_len = 0;
-
-		for (e = 0; e < val_len; ++e) {
-			if (e < val_len + 1) {
-				if (!(new_headers[i]->value[e] == '\r' && new_headers[i]->value
-					[e + 1] == '\n')) {
-					new_headers[i]->value[new_len++] = new_headers[i]->value[e];
-				}
-				else {
-					++e;
-				}
-			}
-			else {
-				new_headers[i]->value[new_len++] = new_headers[i]->value[e];
-			}
-		}
-
-		new_headers[i]->value[new_len] = '\0';
-	}
-
-	/* Convert all sequences of one or more WSP characters to a single SP
-	 character.  WSP characters here include those before and after a
-	 line folding boundary. */
-	for (i = 0; i < headerc; ++i) {
-		int val_len = strlen(new_headers[i]->value);
-		int new_len = 0;
-
-		for (e = 0; e < val_len; ++e) {
-			if (new_headers[i]->value[e] == '\t') {
-				new_headers[i]->value[e] = ' ';
-			}
-
-			if (e > 0) {
-				if (!(new_headers[i]->value[e - 1] == ' ' && new_headers[i]
-					->value[e] == ' ')) {
-					new_headers[i]->value[new_len++] = new_headers[i]->value[e];
-				}
-			}
-			else {
-				new_headers[i]->value[new_len++] = new_headers[i]->value[e];
-			}
-		}
-
-		new_headers[i]->value[new_len] = '\0';
-	}
-
-	/* Delete all WSP characters at the end of each unfolded header field
-	 value. */
-	/* Delete any WSP characters remaining before and after the colon
-	 separating the header field name from the header field value.  The
-	 colon separator MUST be retained. */
-	for (i = 0; i < headerc; ++i) {
-		new_headers[i]->value = rtrim(new_headers[i]->value);
-		new_headers[i]->value = ltrim(new_headers[i]->value);
-	}
-
-	return new_headers;
-}
-
-/* The "relaxed" Body Canonicalization Algorithm */
-char *relaxed_body_canon(char *body) {
-	int i = 0;
-	int offset = 0;
-	int body_len = strlen(body);
-
-	char *new_body = (char*)malloc(body_len * 2 + 3);
-	int new_body_len = 0;
-
-	for (i = 0; i < body_len; ++i) {
-		int is_r = 0;
-
-		if (body[i] == '\n') {
-			if (i > 0) {
-				if (body[i - 1] == '\r') {
-					i--;
-					is_r = 1;
-				}
-			}
-
-			char *line = (char*)malloc(i - offset + 1);
-			memcpy(line, body + offset, i - offset);
-			line[i - offset] = '\0';
-
-			relaxed_body_canon_line(line);
-
-			int line_len = strlen(line);
-			memcpy(new_body + new_body_len, line, line_len);
-			memcpy(new_body + new_body_len + line_len, "\r\n", 2);
-			new_body_len += line_len + 2;
-
-			if (is_r) {
-				i++;
-			}
-
-			offset = i + 1;
-			free(line);
-		}
-	}
-
-	if (offset < body_len) {
-		char *line = (char*)malloc(i - offset + 1);
-		memcpy(line, body + offset, i - offset);
-		line[i - offset] = '\0';
-
-		relaxed_body_canon_line(line);
-
-		int line_len = strlen(line);
-		memcpy(new_body + new_body_len, line, line_len);
-		memcpy(new_body + new_body_len + line_len, "\r\n", 2);
-		new_body_len += line_len + 2;
-
-		free(line);
-	}
-
-	memcpy(new_body + new_body_len, "\0", 1);
-
-	/* Ignores all empty lines at the end of the message body.  "Empty
-	 line" is defined in Section 3.4.3. */
-	new_body = rtrim_lines(new_body);
-
-	/* Note that a completely empty or missing body is canonicalized as a
-	 single "CRLF"; that is, the canonicalized length will be 2 octets. */
-	new_body_len = strlen(new_body);
-	new_body[new_body_len++] = '\r';
-	new_body[new_body_len++] = '\n';
-	new_body[new_body_len] = '\0';
-
-	return new_body;
-}
-
-/* The "relaxed" Body Canonicalization Algorithm, per line */
-char *relaxed_body_canon_line(char *line) {
-	int line_len = 0;
-	int i;
-
-	/* Ignores all whitespace at the end of lines.  Implementations MUST
-	 NOT remove the CRLF at the end of the line. */
-	rtrim(line);
-
-	/* Reduces all sequences of WSP within a line to a single SP
-	 character. */
-	line_len = strlen(line);
-	int new_len = 0;
-
-	for (i = 0; i < line_len; ++i) {
-		if (line[i] == '\t') {
-			line[i] = ' ';
-		}
-
-		if (i > 0) {
-			if (!(line[i - 1] == ' ' && line[i] == ' ')) {
-				line[new_len++] = line[i];
-			}
-		}
-		else {
-			line[new_len++] = line[i];
-		}
-	}
-
-	line[new_len] = '\0';
-
-	return line;
-}
-
-/* rtrim function for lines */
-char *rtrim_lines(char *str) {
-	char *end;
-	int len = strlen(str);
-
-	while (*str && len) {
-		end = str + len - 1;
-
-		if (*end == '\r' || *end == '\n') {
-			*end = '\0';
-		}
-		else {
-			break;
-		}
-
-		len = strlen(str);
-	}
-
-	return str;
-}
-
-/* rtrim function */
-char *rtrim(char *str) {
-	char *end;
-	int len = strlen(str);
-
-	while (*str && len) {
-		end = str + len - 1;
-
-		if (*end == ' ' || *end == '\t') {
-			*end = '\0';
-		}
-		else {
-			break;
-		}
-
-		len = strlen(str);
-	}
-
-	return str;
-}
-
-/* ltrim function */
-char *ltrim(char *str) {
-	char *start = str;
-	int len = strlen(str);
-
-	while (*start && len) {
-		if (*start == ' ' || *start == '\t') {
-			start++;
-		}
-		else {
-			break;
-		}
-
-		len = strlen(start);
-	}
-
-	char *n = (char*)malloc(strlen(start) + 1);
-	memcpy(n, start, strlen(start) + 1);
-	free(str);
-
-	return n;
-}
-
-/* very simple word wrap function for headers */
-char *wrap(char *str, int len) {
-	char *tmp = (char*)malloc(len * 3 + 1);
-	int tmp_len = 0;
-	int i;
-	int lcount = 0;
-
-	for (i = 0; i < len; ++i) {
-		if (str[i] == ' ' || lcount == 75) {
-			tmp[tmp_len++] = str[i];
-			tmp[tmp_len++] = '\r';
-			tmp[tmp_len++] = '\n';
-			tmp[tmp_len++] = '\t';
-			lcount = 0;
-		}
-		else {
-			tmp[tmp_len++] = str[i];
-			++lcount;
-		}
-	}
-
-	tmp[tmp_len] = '\0';
-	free(str);
-
-	return tmp;
-}
-
-/* load an RSA key in PEM format from buff */
-int rsa_read_pem(RSA **rsa, char *buff, int len) {
-	BIO *mem;
-
-	BIO *(*Message1)(char*, int);
-	HINSTANCE dllp = LoadLibrary(("libeay32.DLL"));
-	if (dllp) {
-		Message1 = (BIO * (*)(char*, int))GetProcAddress(dllp,
-		"BIO_new_mem_buf");
-		if (Message1)
-			mem = Message1(buff, len);
-	}
-
-	// if ((mem = BIO_new_mem_buf(buff, len)) == NULL) {
-	// goto err;
-	// }
-
-	RSA *(*Message2)(BIO*, RSA * *, pem_password_cb, void*);
-	if (dllp) {
-		Message2 = (RSA * (*)(BIO*, RSA * *, pem_password_cb, void*))
-			GetProcAddress(dllp, "PEM_read_bio_RSAPrivateKey");
-		if (Message2)
-			* rsa = Message2(mem, NULL, NULL, NULL);
-	}
-
-	// *rsa = PEM_read_bio_RSAPrivateKey(mem, NULL, NULL, NULL);
-	void *(*Message3)(BIO*);
-	if (dllp) {
-		Message3 = (void*(*)(BIO*))GetProcAddress(dllp, "BIO_free");
-		if (Message3)
-			Message3(mem);
-	}
-	// BIO_free(mem);
-
-	if (*rsa == NULL) {
-		goto err;
-	}
-	FreeLibrary(dllp);
-	return 0;
-
-err:
-	return -1;
-}
-
-/* Base64 encode algorithm using openssl */
-char *base64_encode(const unsigned char *input, int length) {
-	BIO *bmem, *b64;
-	BUF_MEM *bptr;
-
-	BIO *(*MessageBIO_new)(bio_method_st*);
-	bio_method_st *(*MessageBIO_f_base64)();
-	HINSTANCE dllp = LoadLibrary(("libeay32.dll"));
-	if (dllp) {
-		MessageBIO_new = (BIO * (*)(bio_method_st*))GetProcAddress(dllp,
-			"BIO_new");
-		MessageBIO_f_base64 = (bio_method_st * (*)())GetProcAddress(dllp,
-			"BIO_f_base64");
-		if (MessageBIO_new && MessageBIO_f_base64)
-			b64 = MessageBIO_new(MessageBIO_f_base64());
-	}
-
-	// b64 = BIO_new( BIO_f_base64());
-
-	BIO *(*MessageBIO_new1)(bio_method_st*);
-	bio_method_st *(*MessageBIO_s_mem)();
-	if (dllp) {
-		MessageBIO_new1 = (BIO * (*)(bio_method_st*))GetProcAddress(dllp,
-			"BIO_new");
-		MessageBIO_s_mem = (bio_method_st * (*)())GetProcAddress(dllp,
-			"BIO_s_mem");
-		if (MessageBIO_new1 && MessageBIO_s_mem)
-			bmem = MessageBIO_new1(MessageBIO_s_mem());
-	}
-
-	// bmem = BIO_new(BIO_s_mem());
-
-	BIO *(*MessageBIO_push)(BIO*, BIO*);
-	if (dllp) {
-		MessageBIO_push = (BIO * (*)(BIO*, BIO*))GetProcAddress(dllp,
-		"BIO_push");
-		if (MessageBIO_push)
-			b64 = MessageBIO_push(b64, bmem);
-	}
-
-	// b64 = BIO_push(b64, bmem);
-
-	void *(*MessageBIO_write)(BIO*, const void*, int);
-	if (dllp) {
-		MessageBIO_write = (void*(*)(BIO*, const void*, int))GetProcAddress
-			(dllp, "BIO_write");
-		if (MessageBIO_write)
-			MessageBIO_write(b64, input, length);
-	};
-
-	// BIO_write (b64, input, length);
-	void *(*MessageBIO_ctrl)(BIO*, int, long, void*);
-	if (dllp) {
-		MessageBIO_ctrl = (void*(*)(BIO*, int, long, void*))GetProcAddress(dllp,
-			"BIO_ctrl");
-		if (MessageBIO_ctrl)
-			MessageBIO_ctrl(b64, BIO_CTRL_FLUSH, 0, NULL);
-	};
-	// BIO_ctrl(b,BIO_CTRL_FLUSH,0,NULL)
-	// long	BIO_ctrl(BIO *bp,int cmd,long larg,void *parg);
-	// BIO_flush (b64);
-
-	if (dllp) {
-		MessageBIO_ctrl = (void*(*)(BIO*, int, long, void*))GetProcAddress(dllp,
-			"BIO_ctrl");
-		if (MessageBIO_ctrl)
-			MessageBIO_ctrl(b64, BIO_C_GET_BUF_MEM_PTR, 0, &bptr);
-	};
-	// BIO_ctrl(b,BIO_C_GET_BUF_MEM_PTR,0,(char *)pp)
-	// BIO_get_mem_ptr( b64, &bptr);
-
-	char *buff = (char*)malloc(bptr->length);
-	memcpy(buff, bptr->data, bptr->length - 1);
-	buff[bptr->length - 1] = '\0';
-
-	void *(*MessageBIO_free_all)(BIO*);
-	if (dllp) {
-		MessageBIO_free_all = (void*(*)(BIO*))GetProcAddress(dllp,
-			"BIO_free_all");
-		if (MessageBIO_free_all)
-			MessageBIO_free_all(b64);
-	};
-
-	// BIO_free_all(b64);
-
-	int buff_len = strlen(buff);
-	int i, cur = 0;
-	for (i = 0; i < buff_len; ++i) {
-		if (buff[i] != '\r' && buff[i] != '\n') {
-			buff[cur++] = buff[i];
-		}
-	}
-	buff[cur] = '\0';
-	FreeLibrary(dllp);
-	return buff;
-}
-
-char *dkim_create(stringpair **headers, int headerc, char * body, char * pkey,
-	String domain, String selector, int v) {
-	int i = 0;
-	RSA *rsa_private = NULL;
-
-	if (v)
-		printf(" * Loading rsa key...\n");
-
-	// ВМЕСТО ФУНКЦИИ
-	BIO *mem;
-	char * PKEY = pkey;
-	BIO *(*Message01)(char*, int);
-	HINSTANCE dllp = LoadLibrary(("libeay32.DLL"));
-	if (dllp) {
-		Message01 = (BIO * (*)(char*, int))GetProcAddress(dllp,
-			"BIO_new_mem_buf");
-		if (Message01)
-			mem = Message01(PKEY, strlen(PKEY));
-	}
-
-	RSA *(*Message02)(BIO*, RSA * *, pem_password_cb, void*);
-	if (dllp) {
-		Message02 = (RSA * (*)(BIO*, RSA * *, pem_password_cb, void*))
-			GetProcAddress(dllp, "PEM_read_bio_RSAPrivateKey");
-		if (Message02)
-			rsa_private = Message02(mem, NULL, NULL, NULL);
-	}
-
-	// *rsa = PEM_read_bio_RSAPrivateKey(mem, NULL, NULL, NULL);
-	void *(*Message03)(BIO*);
-	if (dllp) {
-		Message03 = (void*(*)(BIO*))GetProcAddress(dllp, "BIO_free");
-		if (Message03)
-			Message03(mem);
-	}
-
-	// FreeLibrary(dllp);
-	// ВМЕСТО ФУНКЦИИ КОНЕЦ
-
-	if (v)
-		printf(" * 'Relaxing' headers...\n");
-	stringpair **new_headers = relaxed_header_canon(headers, headerc);
-
-	if (v)
-		printf(" * 'Relaxing' body...\n");
-	char *new_body = relaxed_body_canon(body);
-	int new_body_len = strlen(new_body);
-
-	time_t ts = time(NULL);
-
-	if (v)
-		printf(" * Hashing 'relaxed' body...\n");
-	unsigned char *uhash = (unsigned char*)malloc(SHA_DIGEST_LENGTH);
-
-	void *(*Message1)(const unsigned char*, unsigned int, unsigned char*);
-	dllp = LoadLibrary(("libeay32.DLL"));
-	if (dllp) {
-		Message1 = (void*(*)(const unsigned char*, unsigned int,
-		unsigned char*))GetProcAddress(dllp, "SHA1");
-		if (Message1)
-			Message1((unsigned char*)new_body, new_body_len, uhash);
-	}
-
-	// SHA1 ( (unsigned char*)new_body, new_body_len, uhash);
-
-	char *bh = base64_encode(uhash, SHA_DIGEST_LENGTH);
-	free(uhash);
-
-	if (v)
-		printf(" * Creating header list...\n");
-	char *header_list = (char*)malloc(headerc * 200);
-	int header_list_len = 0;
-	for (i = 0; i < headerc; ++i) {
-		if (header_list_len != 0) {
-			header_list_len += sprintf(header_list + header_list_len, ":");
-		}
-
-		header_list_len += sprintf(header_list + header_list_len, "%s",
-			new_headers[i]->key);
-	}
-
-	if (v)
-		printf(" * Creating a DKIM header...\n");
-	char *dkim_string =
-		"v=1; a=rsa-sha1; s=%s; d=%s; l=%d; t=%d; c=relaxed/relaxed; h=%s; bh=%s; b=";
-	char *dkim = (char*)malloc(strlen(dkim_string) + selector.Length() +
-		domain.Length() + 16 + 16 + strlen(header_list) + strlen(bh) + 1);
-	int dkim_len = sprintf(dkim, dkim_string, AnsiString(selector).c_str(),
-		AnsiString(domain).c_str(), new_body_len, ts, header_list, bh);
-
-	if (v)
-		printf(" * Freeing some memory...\n");
-	free(new_body);
-	free(header_list);
-	free(bh);
-
-	if (v)
-		printf(" * Adding the dkim header to headers...\n");
-	new_headers[headerc] = (stringpair*)malloc(sizeof(stringpair));
-	new_headers[headerc]->key = "dkim-signature";
-	new_headers[headerc]->value = dkim;
-	headerc++;
-
-	if (v)
-		printf(" * Making a string of all headers...\n");
-	char *header_str = (char*)malloc(1500 * headerc);
-	int header_str_len = 0;
-
-	for (i = 0; i < headerc; ++i) {
-		int key_len = strlen(new_headers[i]->key);
-		int value_len = strlen(new_headers[i]->value);
-
-		memcpy(header_str + header_str_len, new_headers[i]->key, key_len);
-		header_str_len += key_len;
-
-		memcpy(header_str + header_str_len, ":", 1);
-		header_str_len++;
-
-		memcpy(header_str + header_str_len, new_headers[i]->value, value_len);
-		header_str_len += value_len;
-
-		if (i < headerc - 1) {
-			memcpy(header_str + header_str_len, "\r\n", 3);
-			header_str_len += 2;
-		}
-	}
-
-	if (v)
-		printf(" * Hashing headers...\n");
-	unsigned char *hash = (unsigned char*)malloc(SHA_DIGEST_LENGTH);
-
-	if (dllp) {
-		Message1 = (void*(*)(const unsigned char*, unsigned int,
-		unsigned char*))GetProcAddress(dllp, "SHA1");
-		if (Message1)
-			Message1((unsigned char*)header_str, header_str_len, hash);
-	}
-
-	// SHA1 ((unsigned char*)header_str, header_str_len, hash);
-
-	if (v)
-		printf(" * Signing the header hash with the rsa key...\n");
-	unsigned char *sig;
-
-	int(*Message2)(const RSA*);
-	if (dllp) {
-		Message2 = (int(*)(const RSA*))GetProcAddress(dllp, "RSA_size");
-		if (Message2) {
-			unsigned int temp = Message2((const RSA*)rsa_private);
-			sig = (unsigned char*)malloc(temp);
-		};
-	}
-
-	// sig = (unsigned char*)malloc(RSA_size(rsa_private));
-	unsigned int sig_len;
-	int prov;
-
-	unsigned int(*Message3)(int, const unsigned char*, unsigned int,
-		unsigned char*, unsigned int*, RSA*);
-	if (dllp) {
-		Message3 = (unsigned int(*)(int, const unsigned char*, unsigned int,
-			unsigned char*, unsigned int*, RSA*))GetProcAddress(dllp,
-		"RSA_sign");
-		if (Message3)
-			prov = Message3(NID_sha1, hash, SHA_DIGEST_LENGTH, sig, &sig_len,
-			rsa_private);
-	};
-	if (prov == 0) {
-
-		// printf (" * ERROR RSA_sign(): %s\n", ERR_error_string(ERR_get_error(), NULL));
-		printf(" * ERROR RSA_sign()");
-		free(hash);
-		free(new_headers);
-		free(header_str);
-		free(sig);
-
-		void *(*MessageRSA_free)(RSA*);
-		if (dllp) {
-			MessageRSA_free = (void*(*)(RSA*))GetProcAddress(dllp, "RSA_free");
-			if (MessageRSA_free)
-				MessageRSA_free(rsa_private);
-		}
-
-		// RSA_free(rsa_private);
-		return NULL;
-	}
-
-	free(hash);
-
-	if (v)
-		printf(" * Base64 encoding the signature...\n");
-	char *sig_b64 = base64_encode(sig, sig_len);
-	int sig_b64_len = strlen(sig_b64);
-
-	if (v)
-		printf(" * Adding the signature to the dkim header...\n");
-	dkim = (char*)realloc(dkim, dkim_len + sig_b64_len + 1);
-	memcpy(dkim + dkim_len, sig_b64, sig_b64_len + 1);
-	dkim_len += sig_b64_len;
-
-	if (v)
-		printf(" * Wrapping the header...\n");
-	dkim = wrap(dkim, dkim_len);
-
-	if (v)
-		printf(" * Freeing some more memory...\n");
-	for (i = 0; i < headerc; ++i) {
-		if (i < headerc - 1)
-			free(new_headers[i]->key);
-		if (i < headerc - 1)
-			free(new_headers[i]->value);
-		free(new_headers[i]);
-	}
-	free(new_headers);
-	free(header_str);
-	free(sig);
-	free(sig_b64);
-
-	if (v)
-		printf(" * Freeing the rsa key...\n");
-	void *(*MessageRSA_free)(RSA*);
-	if (dllp) {
-		MessageRSA_free = (void*(*)(RSA*))GetProcAddress(dllp, "RSA_free");
-		if (MessageRSA_free)
-			MessageRSA_free(rsa_private);
-	}
-	// RSA_free (rsa_private);
-	FreeLibrary(dllp);
-
-	if (v)
-		printf(" * Done, returning...\n");
-	return dkim;
-}
 
 String DeleteRN(String text) {
 	String temp = text;
@@ -1095,28 +367,6 @@ int ShowProccessTree() {
 	}
 	catch (...) {
 		ShowMessage("Проблема в функции ShowProccessTree");
-	}
-	return 0;
-}
-
-int InfoAboutPicture() {
-	int pWOt;
-	int pWDo;
-	float pW, pH;
-	try {
-		pW = picture->Width;
-		pH = picture->Height;
-		pWOt = StrToInt(Form1->Edit23->Text);
-		pWDo = StrToInt(Form1->Edit24->Text);
-		Form1->Label35->Caption = IntToStr(picture->Width) + "x" +
-			IntToStr(picture->Height);
-		Form1->Label37->Caption = IntToStr(pWOt) + "x" +
-			IntToStr((int)(pH / pW * pWOt));
-		Form1->Label38->Caption = IntToStr(pWDo) + "x" +
-			IntToStr((int)(pH / pW * pWDo));
-	}
-	catch (...) {
-		//
 	}
 	return 0;
 }
@@ -1227,18 +477,6 @@ String Translate(String a) {
 	return b;
 }
 
-String __fastcall SHA1(const String Text) {
-	String result;
-	UnicodeString qwe = Text;
-
-	try {
-
-		result = "idsha256->HashStringAsHex( qwe,TEncoding::UTF8)";
-	}
-	__finally {
-	}
-	return result;
-}
 
 int myRand(int countBase) {
 	int i;
@@ -1922,803 +1160,16 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 	UnicodeString DecodingBoundary[9], UnicodeString ProxyHost,
 	UnicodeString recipient, ThreadData *td);
 
-String CreateImage(String inText, int Encoding, String inFromName,
-	String inFromAddress, String inSubject, String inBoundary, String inProxy,
-	String inLogin, ImageMacros ImageM, HeaderSettings hSettings,
-	ThreadData *td) {
-	TStringList *kaka = new TStringList; // Для макроса IMAGE
-	Graphics::TBitmap *bmp;
-	Graphics::TBitmap *bmp1;
-	Graphics::TBitmap *bmp3;
-	TPicture *pic;
-	TJPEGImage *jpegi;
-	TMemoryStream *stream;
-	TMemoryStream *buffer;
-	String link;
-	TRect rect;
-	int mode = td->indexCutMode;
-	String cm = "error"; // текст наш
-	String cm2[100][100];
-	int widthImage, compress, moveX, moveY, widthCanvas, heightCanvas, rezatNa,
-		cutCount2;
-	double W, H;
-	int metka = 0;
-
-	try {
-		jpegi = new TJPEGImage();
-		stream = new TMemoryStream;
-		buffer = new TMemoryStream;
-		bmp = new Graphics::TBitmap;
-		bmp3 = new Graphics::TBitmap;
-		metka = 1;
-		// Левый верхний угол картинки
-		moveX = ImageM.MoveXOt + rand() % (ImageM.MoveXDo - ImageM.MoveXOt + 1);
-		moveY = ImageM.MoveYOt + rand() % (ImageM.MoveYDo - ImageM.MoveYOt + 1);
-		rect.Left = moveX;
-		rect.Top = moveY;
-		// Правый нижний угол картинки
-		widthCanvas = ImageM.PatternWidthOt +
-			rand() % (ImageM.PatternWidthDo - ImageM.PatternWidthOt + 1);
-		heightCanvas = ImageM.PatternHeightOt +
-			rand() % (ImageM.PatternHeightDo - ImageM.PatternHeightOt + 1);
-		pic = new TPicture();
-		metka = 2;
-		WaitForSingleObject(hMutex[td->IndexCompany][4], INFINITE);
-		if (td->picFileOrFolder == true) {
-			// pic->Assign(MemoryPic[td->IndexCompany]);
-			jpegi->Assign(MemoryPic[td->IndexCompany]);
-			// jpegi->SaveToFile("1.jpg");
-			bmp3->Assign(jpegi);
-			// bmp3->SaveToFile("2.jpg");
-
-			// pic->LoadFromFile(ImageM.Pic);
-		}
-		else {
-			kaka->Clear();
-			TSearchRec Search;
-			AnsiString Path = ImageM.Pic;
-			if (FindFirst(Path + "\\*", faDirectory, Search) == 0) {
-				do {
-					if (Search.Name == "." || Search.Name == "..")
-						continue;
-					if (Search.FindData.dwFileAttributes &
-						FILE_ATTRIBUTE_DIRECTORY) {
-						// Если это папка
-					}
-					else {
-						kaka->Append(Path + "\\" + Search.Name);
-					}
-				}
-				while (FindNext(Search) == 0);
-				FindClose(Search);
-			};
-			pic->LoadFromFile(kaka->operator[](rand() % kaka->Count));
-			jpegi->Assign(pic);
-			bmp3->Assign(jpegi);
-			kaka->Clear();
-		}
-		ReleaseMutex(hMutex[td->IndexCompany][4]);
-		metka = 3;
-		// TEXT
-		for (int s = 0; s < ImageM.countText; s++) {
-			// Graphics::TBitmap *bmp3 = new Graphics::TBitmap;
-			// bmp3->Assign(pic->Graphic);
-			// bmp3->LoadFromStream(Memory)
-			int rr, gg, bb;
-			String text = ImageM.text[s];
-			int fromR, fromG, fromB, toR, toG, toB;
-			int styl;
-			int size, fromSize, toSize;
-			int align;
-			int X, Y;
-			String texts[200];
-			int countTexts = 0;
-			int findText = text.Pos("              ");
-			if (findText > 0) {
-				text.Delete(1, 29);
-				findText = text.Pos("_");
-				if (findText > 0)
-					fromR = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					fromG = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					fromB = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					toR = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					toG = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					toB = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					align = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					styl = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					fromSize = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					toSize = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					X = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_");
-				if (findText > 0)
-					Y = StrToInt(text.SubString(1, findText - 1));
-				text.Delete(1, findText);
-				findText = text.Pos("_;");
-				while (findText > 0) {
-					texts[countTexts] = text.SubString(1, findText - 1);
-					countTexts++;
-					text.Delete(1, findText + 1);
-					findText = text.Pos("_;");
-				};
-				if (fromR > toR)
-					fromR = toR;
-				if (fromG > toG)
-					fromR = toG;
-				if (fromB > toB)
-					fromR = toB;
-				rr = fromR + rand() % (toR - fromR + 1);
-				gg = fromG + rand() % (toG - fromG + 1);
-				bb = fromB + rand() % (toB - fromB + 1);
-				bmp3->Canvas->Font->Color = (TColor)RGB(rr, gg, bb);
-				// SetBkMode(pic->Bitmap->Canvas->Handle,OPAQUE);
-				bmp3->Canvas->Brush->Style = bsClear;
-				// SetTextAlign(bmp3->Canvas->Handle, TA_CENTER);  //рандомить
-				if (styl == 0)
-					styl = 2 + rand() % 3;
-				if (styl == 2)
-					bmp3->Canvas->Font->Style =
-						bmp3->Canvas->Font->Style << fsBold;
-				if (styl == 3)
-					bmp3->Canvas->Font->Style =
-						bmp3->Canvas->Font->Style << fsItalic;
-				if (styl == 4)
-					bmp3->Canvas->Font->Style =
-						bmp3->Canvas->Font->Style << fsUnderline;
-				int countFonts = ImageM.countFonts;
-				if (countFonts > 0)
-					bmp3->Canvas->Font->Name =
-						ImageM.fonts[rand() % countFonts];
-				if (fromSize > toSize)
-					fromSize = toSize;
-				bmp3->Canvas->Font->Size =
-					fromSize + rand() % (toSize - fromSize + 1);
-				int xx = X;
-				for (int littleText = 0; littleText < countTexts; littleText++)
-				{
-					X = xx;
-					String decMac[9];
-					for (int rr = 0; rr < 9; rr++) {
-						decMac[rr] = "DecodingBoundary";
-					}
-					texts[littleText] =
-						DecodingMacros(texts[littleText], "DecodingMessage",
-						"DecodingFromName", "DecodingFromAddress",
-						"DecodingSubject", "DecodingEncoding", decMac,
-						"ProxyHost", "test@company.com;" +
-						td->tHeaderSettings.tRecipientName, td);
-					if (align == 0)
-						align = 1 + rand() % 3;
-					if (align == 1)
-						X += (bmp3->Width - X) / 2 - bmp3->Canvas->TextWidth
-							(texts[littleText]) / 2;
-					if (align == 2)
-						X = bmp3->Width - bmp3->Canvas->TextWidth
-							(texts[littleText]) - X;
-					bmp3->Canvas->TextOutA(X, Y, texts[littleText]);
-					Y += bmp3->Canvas->TextHeight(texts[littleText]) + 10;
-				};
-				// pic->Assign(bmp3);
-			};
-			// delete bmp3;
-			// text end
-		};
-
-		W = bmp3->Width;
-		H = bmp3->Height;
-		widthImage = ImageM.ImageWidthOt +
-			rand() % (ImageM.ImageWidthDo - ImageM.ImageWidthOt + 1);
-		rect.Bottom = H / W * widthImage + moveY;
-		rect.Right = widthImage + moveX;
-		bmp1 = new Graphics::TBitmap;
-		bmp1->PixelFormat = pf24bit;
-		bmp1->HandleType = bmDDB;
-		bmp1->Width = widthCanvas;
-		bmp1->Height = heightCanvas;
-		compress = ImageM.CompressOt +
-			rand() % (ImageM.CompressDo - ImageM.CompressOt + 1);
-		// bmp3->Assign(pic);
-		bmp1->Canvas->Lock();
-		bmp3->Canvas->Lock();
-		metka = 4;
-		bmp1->Canvas->StretchDraw(rect, bmp3);
-		metka = 5;
-		bmp3->Canvas->Unlock();
-		bmp1->Canvas->Unlock();
-		rezatNa = ImageM.CutOt + rand() % (ImageM.CutDo - ImageM.CutOt + 1);
-		if (mode == 2) {
-			cutCount2 = rezatNa;
-		}
-		else {
-			if (mode == 0) {
-				cutCount2 = 1;
-			}
-			else {
-				cutCount2 = rezatNa;
-				rezatNa = 1;
-			}
-		}
-
-		int heightNaRazrez[200];
-		heightNaRazrez[0] = -1;
-		int widthNaRazrez[200];
-		widthNaRazrez[0] = -1;
-		int ww[100][100], hh[100][100];
-		String id[100][100];
-		for (int i = 0; i < rezatNa; i++) {
-			for (int j = 0; j < cutCount2; j++) {
-				TRect SrcRect;
-				TRect DstRect;
-				stream->Clear();
-				buffer->Clear();
-
-				// jpegi = new TJPEGImage();
-				// stream = new TMemoryStream;
-				// buffer = new TMemoryStream;
-				// bmp = new Graphics::TBitmap;
-				switch (ImageM.pixelFormat) {
-				case 0: {
-						bmp->PixelFormat = pfDevice;
-						break;
-					};
-				case 1: {
-						bmp->PixelFormat = pf1bit;
-						break;
-					};
-				case 2: {
-						bmp->PixelFormat = pf4bit;
-						break;
-					};
-				case 3: {
-						bmp->PixelFormat = pf8bit;
-						break;
-					};
-				case 4: {
-						bmp->PixelFormat = pf15bit;
-						break;
-					};
-				case 5: {
-						bmp->PixelFormat = pf16bit;
-						break;
-					};
-				case 6: {
-						bmp->PixelFormat = pf24bit;
-						break;
-					};
-				case 7: {
-						bmp->PixelFormat = pf32bit;
-						break;
-					};
-				default: {
-						bmp->PixelFormat = pf24bit;
-						break;
-					};
-				}
-				bmp->HandleType = bmDDB;
-				kaka->Clear();
-				double hC = heightCanvas;
-				double wC = widthCanvas;
-				double rNH = rezatNa;
-				double rNW = cutCount2;
-				if (j == 0)
-					heightNaRazrez[i + 1] =
-						hC / rNH * (i + 1) - rand() % (int)(0.5 * hC / rNH);
-				widthNaRazrez[j + 1] =
-					wC / rNW * (j + 1) - rand() % (int)(0.5 * wC / rNW);
-				if (i == rNH - 1) {
-					heightNaRazrez[i + 1] = heightCanvas;
-				}
-				if (j == rNW - 1) {
-					widthNaRazrez[j + 1] = widthCanvas;
-				}
-
-				SrcRect = Rect(widthNaRazrez[j] + 1, heightNaRazrez[i] + 1,
-					widthNaRazrez[j + 1], heightNaRazrez[i + 1]);
-				DstRect =
-					Rect(0, 0, widthNaRazrez[j + 1] - widthNaRazrez[j] - 1,
-					heightNaRazrez[i + 1] - heightNaRazrez[i] - 1);
-				String mas[9];
-				id[i][j] = DecodingMacros(td->idImageGen1, "", "", "", "", "",
-					mas, "", "", td);
-
-				// IntToStr(myRand(1000000000)) + "@" + IntToStr
-				// (myRand(100000000)) + "-" + IntToStr(myRand(10000));
-				bmp->Width = DstRect.Width();
-				ww[i][j] = bmp->Width;
-				bmp->Height = DstRect.Height();
-				hh[i][j] = bmp->Height;
-				bmp->Canvas->Lock();
-				bmp1->Canvas->Lock();
-				metka = 6;
-				bmp->Canvas->CopyRect(DstRect, bmp1->Canvas, SrcRect);
-				metka = 7;
-				bmp1->Canvas->Unlock();
-				bmp->Canvas->Unlock();
-				jpegi->CompressionQuality = compress;
-				switch (ImageM.pixelFormat) {
-				case 0: {
-						bmp->PixelFormat = pfDevice;
-						break;
-					};
-				case 1: {
-						bmp->PixelFormat = pf1bit;
-						break;
-					};
-				case 2: {
-						bmp->PixelFormat = pf4bit;
-						break;
-					};
-				case 3: {
-						bmp->PixelFormat = pf8bit;
-						break;
-					};
-				case 4: {
-						bmp->PixelFormat = pf15bit;
-						break;
-					};
-				case 5: {
-						bmp->PixelFormat = pf16bit;
-						break;
-					};
-				case 6: {
-						bmp->PixelFormat = pf24bit;
-						break;
-					};
-				case 7: {
-						bmp->PixelFormat = pf32bit;
-						break;
-					};
-				default: {
-						bmp->PixelFormat = pf24bit;
-						break;
-					};
-				}
-				bmp->HandleType = bmDDB;
-				jpegi->Assign(bmp);
-				jpegi->Compress();
-				jpegi->SaveToStream(buffer);
-				buffer->Position = 0;
-				stream->Position = 0;
-				metka = 8;
-				WaitForSingleObject(hMutex[200][4], INFINITE);
-				Form1->IdEncoderMIME1->Encode(buffer, stream, buffer->Size + 1);
-				ReleaseMutex(hMutex[200][4]);
-				metka = 9;
-				buffer->Position = 0;
-				stream->Position = 0;
-				kaka->LoadFromStream(stream);
-				cm2[i][j] = kaka->Text;
-				int pos = 35;
-				while (pos < cm2[i][j].Length()) {
-					cm2[i][j].Insert("\r\n", pos);
-					pos += 35;
-				};
-				// delete jpegi;
-				// delete stream;
-				// delete buffer;
-				// delete bmp;
-			}
-		};
-		String words = "qwertyuioplkjhgfdsazxcvbnm";
-		bmp1->Dormant();
-		bmp1->FreeImage();
-		metka = 10;
-		cm = "";
-		// cm = "--%BOUNDARY\n";
-		for (int t = rezatNa - 1; t >= 0; t--) {
-			for (int tt = cutCount2 - 1; tt >= 0; tt--) {
-				int dlinaWords = 2 + rand() % 10, dlinaDigits = 2 + rand() % 10;
-				String name = "";
-				name.Insert(".jpg", 1);
-				String mas[9];
-				name.Insert(DecodingMacros(td->nameImageGen, "", "", "", "", "",
-					mas, "", "", td), 1);
-				// for (int r = 0; r < dlinaDigits; r++) {
-				// name.Insert(IntToStr(rand() % 10), 1);
-				// };
-				// for (int r = 0; r < dlinaWords; r++) {
-				// name.Insert(words[1 + rand() % 26], 1);
-				// };
-				cm.Insert(cm2[t][tt] + "\n", 1);
-				cm.Insert("\n", 1);
-				cm.Insert("Content-Id: <" + id[t][tt] + ">\n", 1);
-				cm.Insert("       name=\"" + name + "\"\n", 1);
-				cm.Insert("Content-Type: image/jpeg;\n", 1);
-				cm.Insert("       filename=" + name + "\n", 1);
-				cm.Insert("Content-Disposition: inline;\n", 1);
-				cm.Insert("Content-Transfer-Encoding: base64\n", 1);
-				cm.Insert("--{%BOUNDARY%}\n", 1);
-			}
-		};
-		metka = 11;
-		cm.Insert("\n", 1);
-		// cm.Insert("</table>", 1);
-		if (ImageM.Link.Length() > 0)
-			cm.Insert("</a>", 1);
-		String align;
-		align = "left";
-		for (int t = rezatNa - 1; t >= 0; t--) {
-			// cm.Insert("</tr>", 1);
-			for (int tt = cutCount2 - 1; tt >= 0; tt--) {
-				// cm.Insert("</td>", 1);
-				if (tt == cutCount2 - 1)
-					align = "baseline";
-				else
-					align = "left";
-				cm.Insert("<img border=\"0\" hspace=\"0\" alt=\"\" align=\"" +
-					align + "\" apple-inline=\"yes\" id=\"" + td->idImageGen2 +
-					"\" height=\"" + IntToStr(hh[t][tt]) + "\" width=\"" +
-					IntToStr(ww[t][tt]) +
-					"\" apple-width=\"yes\" apple-height=\"yes\" style=\"display:block\" src=\"cid:" +
-					id[t][tt] + "\">\n", 1);
-				// cm.Insert("<td>", 1);
-			}
-			// cm.Insert("<tr>", 1);
-		};
-		metka = 12;
-		if (ImageM.Link.Length() > 0)
-			cm.Insert("<a href=\"" + ImageM.Link + "\">", 1);
-		// cm.Insert("<table>", 1);
-		cm.Insert("\n", 1);
-		cm.Insert(" charset=utf-8\n", 1);
-		cm.Insert("Content-Type: text/html;\n", 1);
-		cm.Insert("Content-Transfer-Encoding: 8bit\n", 1);
-		// cm.Insert("--%BOUNDARY\n", 1);
-		// cm.Insert("\n", 1);
-
-	}
-	catch (System::Sysutils::Exception * ex) {
-		WaitForSingleObject(hMutex[td->IndexCompany][17], INFINITE);
-		Form1->Logs[td->IndexCompany]->Append("Ошибка в функции CreateImage: " +
-			ex->Message);
-		if (Form1->Logs[td->IndexCompany]->Count > 100)
-			Form1->Logs[td->IndexCompany]->Delete(0);
-		ReleaseMutex(hMutex[td->IndexCompany][17]);
-	}
-	catch (...) {
-		WaitForSingleObject(hMutex[td->IndexCompany][17], INFINITE);
-		Form1->Logs[td->IndexCompany]->Append("Ошибка в функции CreateImage");
-		if (Form1->Logs[td->IndexCompany]->Count > 100)
-			Form1->Logs[td->IndexCompany]->Delete(0);
-		ReleaseMutex(hMutex[td->IndexCompany][17]);
-	};
-	try {
-		delete jpegi;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete stream;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete buffer;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete bmp;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete kaka;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete bmp1;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete pic;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete bmp3;
-	}
-	catch (...) {
-		//
-	}
-	return cm;
-}
-
-String CreateGIF(String inText, int Encoding, String inFromName,
-	String inFromAddress, String inSubject, String inBoundary, String inProxy,
-	String inLogin, ImageMacros ImageM, HeaderSettings hSettings,
-	ThreadData *td) {
-	String cm = "";
-	TStringList *text = new TStringList;
-	TMemoryStream *buffer = new TMemoryStream;
-	TMemoryStream *stream = new TMemoryStream;
-	TGIFImage *gif = new TGIFImage;
-	TJPEGImage *jpeg1 = new TJPEGImage();
-	TJPEGImage *jpeg2 = new TJPEGImage();
-	TJPEGImage *jpeg3 = new TJPEGImage();
-	Graphics::TBitmap *bmp = new Graphics::TBitmap;
-	Graphics::TBitmap *bmp1 = new Graphics::TBitmap;
-	TMemoryStream *memory = new TMemoryStream();
-	TPicture *pic = new TPicture();
-	try {
-		String img;
-		TRect rect;
-		int ww, hh;
-		int w, h;
-		WaitForSingleObject(hMutex[td->IndexCompany][51], INFINITE);
-		if (td->gifFileOrFolder == true) {
-			// pic->LoadFromFile(ImageM.GIFPath);
-			jpeg1->Assign(MemoryPic[td->IndexCompany]);
-			bmp1->Assign(jpeg1);
-		}
-		else {
-			text->Clear();
-			TSearchRec Search;
-			AnsiString Path = ImageM.GIFPath;
-			if (FindFirst(Path + "\\*", faDirectory, Search) == 0) {
-				do {
-					if (Search.Name == "." || Search.Name == "..")
-						continue;
-					if (Search.FindData.dwFileAttributes &
-						FILE_ATTRIBUTE_DIRECTORY) {
-						// Если это папка
-					}
-					else {
-						text->Append(Path + "\\" + Search.Name);
-					}
-				}
-				while (FindNext(Search) == 0);
-				FindClose(Search);
-			};
-			pic->LoadFromFile(text->operator[](rand() % text->Count));
-			jpeg1->Assign(pic);
-			bmp1->Assign(jpeg1);
-			text->Clear();
-		}
-		ReleaseMutex(hMutex[td->IndexCompany][51]);
-
-		ww = bmp1->Width;
-		hh = bmp1->Height;
-		w = (float)(ImageM.GIFFrom + rand() % (ImageM.GIFDo - ImageM.GIFFrom +
-			1)) / 100 * ww;
-		h = (float)w / (float)ww * (float)hh;
-		rect.Left = 0;
-		rect.Top = 0;
-		rect.Right = w;
-		rect.Bottom = h;
-		bmp->Width = w;
-		bmp->Height = h;
-		bmp->Canvas->Lock();
-		bmp1->Canvas->Lock();
-		bmp->Canvas->StretchDraw(rect, bmp1);
-		bmp1->Canvas->Unlock();
-		bmp->Canvas->Unlock();
-
-		jpeg1->CompressionQuality = ImageM.GIFCompressFrom +
-			rand() % (ImageM.GIFCompressDo - ImageM.GIFCompressFrom + 1);
-		jpeg1->Assign(bmp);
-		jpeg1->Compress();
-		jpeg1->SaveToStream(memory);
-		memory->Position = 0;
-		jpeg3->LoadFromStream(memory);
-
-		rect.Left = 0;
-		rect.Top = 0;
-		rect.Right = jpeg1->Width - 1;
-		rect.Bottom = jpeg1->Height - 1;
-		bmp->SetSize(jpeg1->Width, jpeg1->Height);
-		bmp->Canvas->Brush->Color =
-			TColor(RGB(rand() % 256, rand() % 256, rand() % 256));
-		bmp->Canvas->Lock();
-		bmp->Canvas->FillRect(rect);
-		bmp->Canvas->Unlock();
-		for (int i = 0; i < 20; i++) {
-			rect.Left = rand() % jpeg1->Width;
-			rect.Top = rand() % jpeg1->Height;
-			rect.Right = rect.Left + rand() % (jpeg1->Width - rect.Left);
-			rect.Bottom = rect.Top + rand() % (jpeg1->Height - rect.Top);
-			bmp->Canvas->Brush->Color =
-				TColor(RGB(rand() % 256, rand() % 256, rand() % 256));
-			bmp->Canvas->Lock();
-			bmp->Canvas->FillRect(rect);
-			bmp->Canvas->Unlock();
-		}
-		jpeg2->Assign(bmp);
-		gif->Add(jpeg2);
-		gif->Add(jpeg2);
-		gif->Add(jpeg2);
-		gif->Add(jpeg2);
-		gif->Add(jpeg2);
-		gif->Add(jpeg3);
-		gif->SaveToStream(buffer);
-		buffer->Position = 0;
-		stream->Position = 0;
-		WaitForSingleObject(hMutex[200][51], INFINITE);
-		Form1->IdEncoderMIME2->Encode(buffer, stream, buffer->Size + 1);
-		ReleaseMutex(hMutex[200][51]);
-		// text->Text = TIdEncoder3to4::EncodeStream(buffer, buffer->Size + 1);
-		stream->Position = 0;
-		buffer->Position = 0;
-		// stream->Position = 0;
-		text->LoadFromStream(stream);
-		// cm = "--%BOUNDARY\n";
-		String words = "qwertyuioplkjhgfdsazxcvbnm";
-		int dlinaDigits = 5 + rand() % 10;
-		int dlinaWords = 5 + rand() % 10;
-		String id = IntToStr(myRand(1000000000)) + "@" +
-			IntToStr(myRand(100000000)) + "-" + IntToStr(myRand(10000));
-
-		String name = "";
-		name.Insert(".gif", 1);
-		for (int r = 0; r < dlinaDigits; r++) {
-			name.Insert(IntToStr(rand() % 10), 1);
-		};
-		for (int r = 0; r < dlinaWords; r++) {
-			name.Insert(words[1 + rand() % 26], 1);
-		};
-		cm.Insert(text->Text + "\n", 1);
-		cm.Insert("\n", 1);
-		cm.Insert("Content-Id: <" + id + ">\n", 1);
-		cm.Insert("       name=\"" + name + "\"\n", 1);
-		cm.Insert("Content-Type: image/gif;\n", 1);
-		cm.Insert("       filename=" + name + "\n", 1);
-		cm.Insert("Content-Disposition: inline;\n", 1);
-		cm.Insert("Content-Transfer-Encoding: base64\n", 1);
-		cm.Insert("--{%BOUNDARY%}\n", 1);
-		cm.Insert("\n", 1);
-		if (ImageM.Link.Length() > 0)
-			cm.Insert("</a>", 1);
-
-		cm.Insert
-			("<img border=\"0\" hspace=\"0\" alt=\"\" align=\"baseline\" apple-inline=\"yes\" id=\"BA{%RND_ALL(1;0;0;0;0;4-4)%}AC-FE{%RND_ALL(1;0;0;0;0;2-2)%}-{%RND_ALL(1;0;0;0;0;2-2)%}AC-{%RND_ALL(1;0;0;0;0;4-4)%}-{%RND_ALL(1;0;0;0;0;6-6)%}A{%RND_ALL(1;0;0;0;0;2-2)%}A{%RND_ALL(1;0;0;0;0;2-2)%}\" height=\"" +
-			IntToStr(hh) + "\" width=\"" + IntToStr(ww) +
-			"\" apple-width=\"yes\" apple-height=\"yes\" style=\"display:block\" src=\"cid:" +
-			id + "\">\n", 1);
-
-		if (ImageM.Link.Length() > 0)
-			cm.Insert("<a href=\"" + ImageM.GIFLink + "\">", 1);
-		cm.Insert("\n", 1);
-		cm.Insert(" charset=utf-8\n", 1);
-		cm.Insert("Content-Type: text/html;\n", 1);
-		cm.Insert("Content-Transfer-Encoding: 8bit\n", 1);
-
-	}
-	catch (System::Sysutils::Exception * ex) {
-		WaitForSingleObject(hMutex[td->IndexCompany][17], INFINITE);
-		Form1->Logs[td->IndexCompany]->Append("Ошибка в функции CreateGIF: " +
-			ex->Message);
-		if (Form1->Logs[td->IndexCompany]->Count > 100)
-			Form1->Logs[td->IndexCompany]->Delete(0);
-		ReleaseMutex(hMutex[td->IndexCompany][17]);
-	}
-	catch (...) {
-		WaitForSingleObject(hMutex[td->IndexCompany][17], INFINITE);
-		Form1->Logs[td->IndexCompany]->Append("Ошибка в функции CreateGIF");
-		if (Form1->Logs[td->IndexCompany]->Count > 100)
-			Form1->Logs[td->IndexCompany]->Delete(0);
-		ReleaseMutex(hMutex[td->IndexCompany][17]);
-	};
-	try {
-		delete text;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete buffer;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete stream;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete gif;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete jpeg1;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete jpeg2;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete jpeg3;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete bmp;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete bmp1;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete memory;
-	}
-	catch (...) {
-		//
-	}
-	try {
-		delete pic;
-	}
-	catch (...) {
-		//
-	}
-	return cm;
-}
-
 String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 	UnicodeString DecodingFromName, UnicodeString DecodingFromAddress,
 	UnicodeString DecodingSubject, UnicodeString DecodingEncoding,
 	UnicodeString DecodingBoundary[9], UnicodeString ProxyHost,
 	UnicodeString recipient, ThreadData *td) {
-	ImageMacros tempImg = td->Img;
 	String outText = Text;
-	String imageText;
 	bool findMacros;
 	int posMacros;
 	int find, find1, find2, tempFind;
 	String outText1, outText2;
-	int findImage;
 	String temp, macros, temp1;
 	TStringList *list = new TStringList;
 	int indexInOutMacros;
@@ -2761,79 +1212,6 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 		}
 		outText.Delete(find2, 2);
 		macros = outText.SubString(find, find2 - find);
-		try {
-			if (macros.Compare("IMAGE") == 0) {
-				outText.Delete(find, macros.Length());
-				outText1 = outText.SubString(1, find - 1);
-				outText2 = outText.SubString(find, outText.Length() - find + 1);
-				imageText = CreateImage(Text, 0, DecodingFromName,
-					DecodingFromAddress, DecodingSubject, DecodingBoundary[0],
-					ProxyHost, "inLogin", tempImg, td->tHeaderSettings, td);
-				tempFind = imageText.Pos("=?utf-8?B?");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 10);
-					tempFind = imageText.Pos("=?utf-8?B?");
-				};
-				tempFind = imageText.Pos("=?utf-8?Q?");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 10);
-					tempFind = imageText.Pos("=?utf-8?Q?");
-				};
-				tempFind = imageText.Pos("?= ");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 3);
-					tempFind = imageText.Pos("?= ");
-				};
-				tempFind = imageText.Pos("?=");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 2);
-					tempFind = imageText.Pos("?=");
-				};
-				outText.Insert(imageText, find);
-			};
-
-		}
-		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
-				"Ошибка в расшифровке макроса IMAGE");
-		}
-		try {
-			if (macros.Compare("GIF") == 0) {
-				outText.Delete(find, macros.Length());
-				outText1 = outText.SubString(1, find - 1);
-				outText2 = outText.SubString(find, outText.Length() - find + 1);
-				// outText = "";
-				imageText = CreateGIF(Text, 0, DecodingFromName,
-					DecodingFromAddress, DecodingSubject, DecodingBoundary[0],
-					ProxyHost, "inLogin", tempImg, td->tHeaderSettings, td);
-				tempFind = imageText.Pos("=?utf-8?B?");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 10);
-					tempFind = imageText.Pos("=?utf-8?B?");
-				};
-				tempFind = imageText.Pos("=?utf-8?Q?");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 10);
-					tempFind = imageText.Pos("=?utf-8?Q?");
-				};
-				tempFind = imageText.Pos("?= ");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 3);
-					tempFind = imageText.Pos("?= ");
-				};
-				tempFind = imageText.Pos("?=");
-				while (tempFind > 0) {
-					imageText.Delete(tempFind, 2);
-					tempFind = imageText.Pos("?=");
-				};
-				outText.Insert(imageText, find);
-			};
-
-		}
-		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
-				"Ошибка в расшифровке макроса GIF");
-		}
 		try {
 			if (macros.Compare("STR_INVIS") == 0) {
 				outText.Delete(find, macros.Length());
@@ -3634,142 +2012,342 @@ String GetDomain(String login) {
 	return domain;
 }
 
-String DKIM(String DecodingFromAddress, String DecodingHeader) {
-	TStringList *fields = new TStringList;
-	fields->Append("Content-Type");
-	fields->Append("MIME-Version");
-	fields->Append("From");
-	fields->Append("Reply-To");
-	fields->Append("To");
-	fields->Append("Subject");
-	fields->Append("Date");
-	fields->Append("Message-ID");
-	int i = 0;
-	int find;
-	String temp;
-	String text;
-	String domainName = DecodingFromAddress;
-	domainName.Delete(1, domainName.Pos("@"));
-	int findedKey = -1;
-	for (int k = 0; k < 100; k++) {
-		WaitForSingleObject(hMutex[200][44], INFINITE);
-		if (Form1->privateKeys[k]->Count > 0) {
-			if (Form1->privateKeysDomain[k].Compare(domainName) == 0) {
-				findedKey = k;
-				ReleaseMutex(hMutex[200][44]);
-				break;
-			};
+// ---- DKIM ------------------------------------------------------------------
+// Keys live in PrivateKey\<domain>.txt next to the exe: the PEM private key
+// plus a line "selector=<name>". They are (re)loaded when a campaign starts.
+// The message is signed for the domain of its From address, or for a parent
+// domain (relaxed DMARC alignment) when only that key exists.
+
+struct DkimKeyEntry {
+	std::string domain;
+	std::string selector;
+	dkim::Key key;
+};
+
+std::vector<DkimKeyEntry*> dkimKeys; // guarded by hMutex[200][44]
+
+String DkimFolder() {
+	return ExtractFileDir(ParamStr(0)) + "\\PrivateKey";
+}
+
+// Reads one key file. false when the file holds no key text.
+bool ReadDkimFile(const String &path, String &pem, String &selector) {
+	TStringList *lines = new TStringList;
+	bool ok = false;
+	pem = "";
+	selector = "";
+	try {
+		lines->LoadFromFile(path);
+		for (int i = 0; i < lines->Count; i++) {
+			String line = lines->Strings[i].Trim();
+			if (line.Pos("selector=") == 1)
+				selector = line.SubString(10, line.Length() - 9).Trim();
+			else if (line.Length() > 0)
+				pem += line + "\r\n";
 		}
-		else {
-			ReleaseMutex(hMutex[200][44]);
+		ok = pem.Length() > 0;
+	}
+	catch (...) {
+		ok = false;
+	}
+	delete lines;
+	return ok;
+}
+
+void LoadDkimKeys(int company) {
+	WaitForSingleObject(hMutex[200][44], INFINITE);
+	for (size_t i = 0; i < dkimKeys.size(); i++)
+		delete dkimKeys[i];
+	dkimKeys.clear();
+	String folder = DkimFolder();
+	TSearchRec search;
+	if (FindFirst(folder + "\\*.txt", faAnyFile, search) == 0) {
+		do {
+			String pem, selector;
+			if (!ReadDkimFile(folder + "\\" + search.Name, pem, selector))
+				continue;
+			DkimKeyEntry *entry = new DkimKeyEntry;
+			entry->domain =
+				AnsiString(ChangeFileExt(search.Name, "").LowerCase()).c_str();
+			entry->selector = AnsiString(selector).c_str();
+			std::string error;
+			if (entry->selector.empty())
+				error = "selector is empty";
+			if (!error.empty() || !entry->key.LoadPem(AnsiString(pem).c_str(),
+				error)) {
+				WriteLog(company, Form1->companies[company],
+					"DKIM: ключ " + search.Name + " не загружен: " +
+					String(error.c_str()));
+				delete entry;
+				continue;
+			}
+			dkimKeys.push_back(entry);
+		}
+		while (FindNext(search) == 0);
+		FindClose(search);
+	}
+	ReleaseMutex(hMutex[200][44]);
+}
+
+// Domain of an address such as "Name <user@Example.com>" -> "example.com".
+std::string AddressDomain(const String &address) {
+	AnsiString a = address;
+	std::string s(a.c_str());
+	size_t at = s.rfind('@');
+	std::string domain;
+	if (at == std::string::npos)
+		return domain;
+	for (size_t i = at + 1; i < s.size(); i++) {
+		char c = s[i];
+		if (c == '>' || c == ' ' || c == '\t' || c == '\r' || c == '\n' ||
+			c == '"' || c == ';' || c == ',')
 			break;
-		};
+		domain += (char)tolower((unsigned char)c);
+	}
+	return domain;
+}
+
+// Key for the domain or its closest parent domain; never a bare TLD.
+DkimKeyEntry *FindDkimKey(const std::string &domain) {
+	std::string d = domain;
+	while (d.find('.') != std::string::npos) {
+		for (size_t i = 0; i < dkimKeys.size(); i++)
+			if (dkimKeys[i]->domain == d)
+				return dkimKeys[i];
+		d = d.substr(d.find('.') + 1);
+	}
+	return NULL;
+}
+
+// Turns a composed message into the bytes for SMTP DATA: CRLF line endings
+// and, when DKIM is on, a DKIM-Signature header for the domain of the From
+// header (or of fromAddress when the message has no From header).
+AnsiString PrepareWireMessage(const String &message, const String &fromAddress,
+	ThreadData *td) {
+	AnsiString ansi = message;
+	std::string wire = dkim::NormalizeCrlf(std::string(ansi.c_str(),
+		ansi.Length()));
+	if (td->UseDKIM) {
+		// DMARC aligns with the From header, so its domain wins.
+		std::string domain = dkim::FromDomain(wire);
+		if (domain.empty())
+			domain = AddressDomain(fromAddress);
+		std::string header, error;
+		bool found = false, signedOk = false;
+		WaitForSingleObject(hMutex[200][44], INFINITE);
+		DkimKeyEntry *entry = FindDkimKey(domain);
+		if (entry) {
+			found = true;
+			dkim::SignOptions options;
+			options.domain = entry->domain;
+			options.selector = entry->selector;
+			signedOk = dkim::Sign(entry->key, options, wire, header, error);
+		}
 		ReleaseMutex(hMutex[200][44]);
-	};
-	if (findedKey >= 0) {
-		TStringList *privateKey = new TStringList;
-		String privateKeyString;
-		String selectorString;
-		privateKey->Text = Form1->privateKeys[findedKey]->Text;
-		privateKeyString = privateKey->Text;
-		selectorString = privateKey->Text;
-		selectorString.Delete(1, selectorString.Pos("selector=") + 8);
-		privateKeyString.Delete(privateKeyString.Pos("selector="),
-			privateKeyString.Length() - privateKeyString.Pos("selector=") + 1);
+		if (signedOk)
+			wire = header + wire;
+		else if (found)
+			WriteLog(td->IndexCompany, td->nameCompany,
+			"DKIM: ошибка подписи: " + String(error.c_str()));
+		else
+			WriteLog(td->IndexCompany, td->nameCompany,
+			"DKIM: нет ключа для домена " + String(domain.c_str()));
+	}
+	return AnsiString(wire.data(), (int)wire.size());
+}
 
-		find = selectorString.Pos("\r");
-		while (find > 0) {
-			selectorString.Delete(find, 1);
-			find = selectorString.Pos("\r");
-		};
-		find = selectorString.Pos("\n");
-		while (find > 0) {
-			selectorString.Delete(find, 1);
-			find = selectorString.Pos("\n");
-		};
+// SMTP DATA payload: dot-stuffed message and the final "." line.
+AnsiString SmtpDataPayload(const AnsiString &wire) {
+	std::string data = dkim::DotStuff(std::string(wire.c_str(), wire.Length()));
+	if (data.size() < 2 || data.compare(data.size() - 2, 2, "\r\n") != 0)
+		data += "\r\n";
+	data += ".\r\n";
+	return AnsiString(data.data(), (int)data.size());
+}
 
-		String headerString = DecodingHeader;
-		String tempHeaderString;
-		String headerKey, headerValue;
-		int headerc = 0;
-		find = headerString.Pos("\r\n");
-		while (find > 0) {
-			headerc++;
-			headerString.Delete(1, find + 1);
-			find = headerString.Pos("\r\n");
-			if (find < 2)
-				break;
-		};
-		stringpair **headers =
-			(stringpair * *)malloc(sizeof(stringpair*)*headerc);
+// ---- Mailing bases -----------------------------------------------------------
+// Heavy base operations (BaseTools) run in a worker thread. The UI thread
+// waits for it, keeps pumping messages and moves ProgressBar1. One job at a
+// time; the bases panel is disabled meanwhile.
 
-		headerc = 0;
-		char cstr[100][2000];
-		headerString = DecodingHeader;
-		find = headerString.Pos("\r\n");
-		int find2;
-		for (int i = 0; i < fields->Count; i++) {
-			find2 = headerString.Pos(fields->operator[](i) + ":");
-			if (find2 > 0) {
-				tempHeaderString =
-					headerString.SubString(find2,
-					headerString.Length() - find2 + 1);
-				find = tempHeaderString.Pos("\r\n");
-				if (find > 0) {
-					tempHeaderString = tempHeaderString.SubString(1, find - 1);
-				}
+struct BaseJob {
+	std::function<basetools::Result(basetools::Progress &)> work;
+	basetools::Progress progress;
+	basetools::Result result;
+};
 
-				headerKey = tempHeaderString.SubString(1,
-					fields->operator[](i).Length());
-				tempHeaderString.Delete(1, fields->operator[](i).Length() + 1);
-				headerValue = tempHeaderString;
-				headers[headerc] = (stringpair*)malloc(sizeof(stringpair));
-				for (int o = 0; o < headerKey.Length(); o++) {
-					cstr[headerc * 2][o] = headerKey[o + 1];
-				};
-				cstr[headerc * 2][headerKey.Length()] = '\0';
-				headers[headerc]->key = cstr[headerc * 2];
-				for (int o = 0; o < headerValue.Length(); o++) {
-					cstr[headerc * 2 + 1][o] = headerValue[o + 1];
-				};
-				cstr[headerc * 2 + 1][headerValue.Length()] = '\0';
-				headers[headerc]->value = cstr[headerc * 2 + 1];
-				headerc++;
-			};
-		};
-		find = headerString.Pos("\r\n\r\n");
-		if (find > 0) {
-			headerString.Delete(1, find + 3);
+DWORD WINAPI BaseJobThread(LPVOID parameter) {
+	BaseJob *job = (BaseJob*)parameter;
+	try {
+		job->result = job->work(job->progress);
+	}
+	catch (...) {
+		job->result = basetools::Result();
+		job->result.error = basetools::ErrMemory;
+	}
+	return 0;
+}
+
+bool baseJobRunning = false;
+
+std::wstring ToWide(const String &s) {
+	return std::wstring(s.c_str(), s.Length());
+}
+
+String BaseError(const basetools::Result &r) {
+	String path = r.path.c_str();
+	switch (r.error) {
+	case basetools::ErrOpen:
+		return "Не удалось открыть " + path;
+	case basetools::ErrRead:
+		return "Ошибка чтения " + path;
+	case basetools::ErrWrite:
+		return "Не удалось записать " + path;
+	case basetools::ErrTooBig:
+		return "Файл больше 4 ГБ: " + path;
+	case basetools::ErrMemory:
+		return "Не хватает памяти: " + path;
+	case basetools::ErrCancelled:
+		return "Операция отменена";
+	default:
+		return "Ошибка операции с базой";
+	}
+}
+
+basetools::Result RunBaseJob(const String &status,
+	std::function<basetools::Result(basetools::Progress &)> work) {
+	if (baseJobRunning) {
+		basetools::Result busy;
+		busy.error = basetools::ErrCancelled;
+		return busy;
+	}
+	baseJobRunning = true;
+	Form1->Panel19->Enabled = false;
+	Form1->Label42->Caption = status;
+	Form1->ProgressBar1->Position = 0;
+	Screen->Cursor = crAppStart;
+	BaseJob job;
+	job.work = work;
+	DWORD id;
+	HANDLE thread = CreateThread(NULL, 0, BaseJobThread, &job, 0, &id);
+	if (thread == NULL)
+		BaseJobThread(&job);
+	else {
+		while (WaitForSingleObject(thread, 40) == WAIT_TIMEOUT) {
+			Form1->ProgressBar1->Position = job.progress.percent;
+			Application->ProcessMessages();
 		}
-		temp = headerString;
-		const char *bodyChar = AnsiString(headerString).c_str();
-		char *body = (char*)bodyChar;
+		CloseHandle(thread);
+	}
+	Screen->Cursor = crDefault;
+	Form1->ProgressBar1->Position = 100;
+	Form1->Panel19->Enabled = true;
+	Form1->Label42->Caption = job.result.ok ? String("Готово") :
+		BaseError(job.result);
+	baseJobRunning = false;
+	return job.result;
+}
 
-		const char *domainChar = AnsiString(domainName).c_str();
-		char *domain = (char*)domainChar;
+String BasesDir(int company) {
+	return ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		Form1->companies[company] + "\\Bases\\";
+}
 
-		const char *selectorChar = AnsiString(selectorString).c_str();
-		char *selector = (char*)selectorChar;
+String Thousands(long long n) {
+	return FormatFloat("#,##0", (double)n);
+}
 
-		const char *privateKeyChar = AnsiString(privateKeyString).c_str();
-		char *private_Key = (char*)privateKeyChar;
+// Normalised address for comparisons: trimmed, lower case.
+std::wstring AddressKey(const String &line) {
+	String key = line.Trim().LowerCase();
+	return std::wstring(key.c_str(), key.Length());
+}
 
-		char *dkim = dkim_create(headers, headerc, body, private_Key, domain,
-			selector, 0);
+// Removes from base every address listed in sent. A hash set makes it O(n);
+// the old code deleted list items one by one (O(n^2) on big bases).
+int RemoveSentAddresses(TStringList *base, TStringList *sent) {
+	if (sent->Count == 0 || base->Count == 0)
+		return 0;
+	std::unordered_set<std::wstring> keys;
+	keys.reserve(sent->Count * 2);
+	for (int i = 0; i < sent->Count; i++)
+		keys.insert(AddressKey(sent->Strings[i]));
+	TStringList *kept = new TStringList;
+	kept->Capacity = base->Count;
+	int removed = 0;
+	for (int i = 0; i < base->Count; i++) {
+		if (keys.count(AddressKey(base->Strings[i])))
+			removed++;
+		else
+			kept->Add(base->Strings[i]);
+	}
+	if (removed > 0)
+		base->Assign(kept);
+	delete kept;
+	return removed;
+}
 
-		text = "DKIM-Signature: ";
-		text += dkim;
-
-		free(dkim);
-
-		for (i = 0; i < headerc; ++i) {
-			free(headers[i]);
+// Test addresses ("Тестовые ящики", Form22): one test address after every N
+// base addresses. Mode 1: in turn, 2: random, 3: the selected one.
+// Builds a new list instead of inserting into the middle (O(n)).
+void InsertTestAddresses(TStringList *base) {
+	TStrings *tests = Form1->ComboBox4->Items;
+	int every = StrToIntDef(Form1->Ini->ReadString("Form22", "Edit1",
+		"0").Trim(), 0);
+	if (every <= 0 || tests->Count == 0)
+		return;
+	int mode = 3;
+	if (Form1->Ini->ReadBool("Form22", "RadioButton1", false))
+		mode = 1;
+	if (Form1->Ini->ReadBool("Form22", "RadioButton2", false))
+		mode = 2;
+	if (Form1->Ini->ReadBool("Form22", "RadioButton3", true))
+		mode = 3;
+	int selected = Form1->ComboBox4->ItemIndex;
+	if (selected < 0 || selected >= tests->Count)
+		selected = 0;
+	TStringList *out = new TStringList;
+	out->Capacity = base->Count + base->Count / every + 1;
+	int next = 0;
+	for (int i = 0; i < base->Count; i++) {
+		out->Add(base->Strings[i]);
+		if ((i + 1) % every == 0) {
+			if (mode == 1)
+				out->Add(tests->Strings[next++ % tests->Count]);
+			else if (mode == 2)
+				out->Add(tests->Strings[rand() % tests->Count]);
+			else
+				out->Add(tests->Strings[selected]);
 		}
-		free(headers);
-		delete privateKey;
-	};
-	delete fields;
-	return text;
+	}
+	base->Assign(out);
+	delete out;
+}
+
+// Black list from a URL, downloaded inside the worker thread.
+basetools::Result SubtractUrl(const std::wstring &base, const std::wstring &url,
+	basetools::Progress &progress) {
+	THTTPSend *http = new THTTPSend;
+	std::string data;
+	bool ok = false;
+	try {
+		ok = http->HTTPMethod("GET", String(url.c_str())) &&
+			http->ResultCode >= 200 && http->ResultCode < 300;
+		if (ok && http->Document->Size > 0)
+			data.assign((const char*)http->Document->Memory,
+			(size_t)http->Document->Size);
+	}
+	catch (...) {
+		ok = false;
+	}
+	delete http;
+	if (!ok) {
+		basetools::Result r;
+		r.error = basetools::ErrOpen;
+		r.path = url;
+		return r;
+	}
+	return basetools::SubtractData(base, data, &progress);
 }
 
 int WriteStatus(String text, bool showHint, String hint) {
@@ -3808,6 +2386,7 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 	String DecodingEncoding;
 	String DecodingBoundary[9];
 	String DecodingHeader;
+	AnsiString wireMessage; // exact bytes for DATA (CRLF, DKIM)
 	String recipient;
 	String recipientLogin;
 	String recipientName;
@@ -3963,10 +2542,9 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			DecodingMessage, DecodingFromName, DecodingFromAddress,
 			DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
 			recipient, td);
-		if (td->UseDKIM == true) {
-			DecodingHeader = DKIM(DecodingFromAddress, DecodingHeader) +
-				"\r\n" + DecodingHeader;
-		};
+		wireMessage = PrepareWireMessage(DecodingHeader, DecodingFromAddress,
+			td);
+		DecodingHeader = wireMessage;
 
 		while (1) {
 			cmd = "";
@@ -4107,7 +2685,7 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			else {
 				WriteLog(td->IndexCompany, td->nameCompany, "Клиент: " + cmd);
 			}
-			tcp->SendString((cmd) + "\r\n.\r\n");
+			tcp->SendString(SmtpDataPayload(wireMessage));
 			cmd = tcp->RecvString(td->timeout);
 			if (tcp->LastError > 0)
 				break;
@@ -4229,6 +2807,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 	String DecodingEncoding;
 	String DecodingBoundary[9];
 	String DecodingHeader;
+	AnsiString wireMessage; // exact bytes for DATA (CRLF, DKIM)
 	String recipient[1000];
 	String recipientLogin[1000];
 	String recipientName[1000];
@@ -4555,10 +3134,9 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 				DecodingMessage, DecodingFromName, DecodingFromAddress,
 				DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
 				recipient[0], td);
-			if (td->UseDKIM == true) {
-				DecodingHeader = DKIM(DecodingFromAddress, DecodingHeader) +
-					"\r\n" + DecodingHeader;
-			};
+			wireMessage = PrepareWireMessage(DecodingHeader,
+				DecodingFromAddress, td);
+			DecodingHeader = wireMessage;
 			errorIndex = "0x024";
 			errorConnect = false;
 			errorSend = false;
@@ -4724,8 +3302,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 					break;
 				// заголовок
 				errorIndex = "0x031";
-				cmd = DecodingHeader;
-				tcp->SendString(cmd + CRLF + "." + CRLF);
+				tcp->SendString(SmtpDataPayload(wireMessage));
 				cmd = tcp->RecvString(td->timeout);
 				if (tcp->LastError > 0)
 					break;
@@ -5022,7 +3599,7 @@ int StartBigThread(int company, int index, int count, ThreadData * td) {
 
 int StartThread(int i, int h, int countBase, String filters[50][100],
 	int countFilters, int countInFilter[50], String filtersName[50],
-	String filtersOptions[50], ImageMacros ImgMacros, String proxy,
+	String filtersOptions[50], String proxy,
 	DataFromServer Data) {
 	try {
 		TStringList *temp = new TStringList;
@@ -5030,29 +3607,8 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		ThreadData * td;
 		globalTd[i][h] = new ThreadData;
 		td = globalTd[i][h];
-		if (h == 0) {
-			WaitForSingleObject(hMutex[200][44], INFINITE);
-			for (int a = 0; a < 1000; a++) {
-				Form1->privateKeys[a]->Clear();
-			};
-			int index = 0;
-			TSearchRec Search;
-			AnsiString Path = ExtractFileDir(ParamStr(0)) + "\\PrivateKey";
-			if (FindFirst(Path + "\\*", faDirectory, Search) == 0) {
-				do {
-					if (Search.Name == "." || Search.Name == "..")
-						continue;
-					Form1->privateKeys[index]->LoadFromFile
-						(Path + "\\" + Search.Name);
-					Form1->privateKeysDomain[index] =
-						Search.Name.SubString(1, Search.Name.Length() - 4);
-					index++;
-				}
-				while (FindNext(Search) == 0);
-				FindClose(Search);
-			};
-			ReleaseMutex(hMutex[200][44]);
-		};
+		if (h == 0)
+			LoadDkimKeys(i); // DKIM keys are re-read on every campaign start
 		if (Form1->ComboBox22->ItemIndex == 0) {
 			td->UseAuth = true;
 			td->UseProxy = Form1->CheckBox14->Checked;
@@ -5061,11 +3617,8 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			td->UseAuth = false;
 			td->UseProxy = true;
 		}
-		td->sound = Form1->CheckBox4->Checked;
-		td->idImageGen1 = Form1->Edit13->Text;
-		td->idImageGen2 = Form1->Edit14->Text;
-		td->nameImageGen = Form1->Edit40->Text;
-		td->indexCutMode = Form1->ComboBox6->ItemIndex;
+		// The "sound" check box is no longer on the form; keep the saved value.
+		td->sound = Form1->ini->ReadBool("CheckBox", "4", false);
 		td->socksResolver = Form1->CheckBox10->Checked;
 		td->sleep = Form1->CheckBox9->Checked;
 		if (td->sleep == true) {
@@ -5073,7 +3626,6 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			td->sleepTime = StrToInt(Form1->Edit7->Text);
 			td->sleepMessage = StrToInt(Form1->Edit6->Text);
 		}
-		td->Img = ImgMacros;
 		td->UseDKIM = Form1->CheckBox21->Checked;
 		td->heloEhloIndex = Form1->ComboBox5->ItemIndex;
 		for (int v = 0; v < 100; v++) {
@@ -5112,40 +3664,6 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		else {
 			td->sendTestUser = false;
 		};
-		// image
-		temp->Clear();
-		int countFonts = 0;
-		try {
-			temp->LoadFromFile(Data.Path + "\\Options\\UsedFonts.txt");
-		}
-		catch (...) {
-			//
-		}
-		for (int o = 0; o < temp->Count; o++) {
-			td->Img.fonts[countFonts] = temp->operator[](o);
-			countFonts++;
-		};
-		td->Img.countFonts = countFonts;
-
-		td->Img.countText = 0;
-		try {
-			temp->LoadFromFile(Data.Path + "\\Options\\TextParams.txt");
-		}
-		catch (...) {
-			temp->Clear();
-		}
-		for (int k = 0; k < Form1->CheckListBox8->Items->Count; k++) {
-			if (Form1->CheckListBox8->Checked[k] == true) {
-				try {
-					td->Img.text[td->Img.countText] = temp->operator[](k);
-				}
-				catch (...) {
-					td->Img.text[td->Img.countText] = "";
-				}
-				td->Img.countText++;
-			};
-		};
-
 		// Проверка чека писем и хидеров
 		temp->Clear();
 		tempInt = 0;
@@ -5171,8 +3689,6 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			Form1->companies[i], "0_0_0_30");
 		delete ini;
 
-		td->gifFileOrFolder = Form1->RadioButton5->Checked;
-		td->picFileOrFolder = Form1->RadioButton7->Checked;
 		td->TOBCCOt = StrToInt(Form1->Edit1->Text); // поменять
 		td->TOBCCDo = StrToInt(Form1->Edit2->Text); // Поменять
 		if (td->TOBCCDo < td->TOBCCOt)
@@ -5193,7 +3709,6 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		td->CountHeaders = tempInt;
 		temp->Clear();
 		td->CountFullBase = countBase;
-		td->Img.pixelFormat = Form1->ComboBox15->ItemIndex;
 		// Загружаем пользовательские макросы
 		TSearchRec Search;
 		td->tHeaderSettings.tUserMacrosCount = 0;
@@ -5397,7 +3912,21 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 				DecodingSubject, "DecodingEncoding", DecodingBoundary,
 				"127.0.0.1", "test@test.ru;Иван Иванов", td);
 
-			Form9->LoadMessHeader(DecodingMessage, DecodingHeader);
+			// Show the message exactly as it would be sent (CRLF, DKIM) and
+			// save the bytes to Categories\Preview.eml for external checks.
+			AnsiString wire = PrepareWireMessage(DecodingHeader,
+				DecodingFromAddress, td);
+			try {
+				TFileStream *eml = new TFileStream(ExtractFileDir(ParamStr(0)) +
+					"\\Categories\\Preview.eml", fmCreate);
+				if (wire.Length() > 0)
+					eml->WriteBuffer(wire.c_str(), wire.Length());
+				delete eml;
+			}
+			catch (...) {
+				//
+			}
+			Form9->LoadMessHeader(DecodingMessage, wire);
 		}
 		else {
 			DWORD id;
@@ -5486,9 +4015,6 @@ __fastcall TForm1::TForm1(TComponent* Owner) : TForm(Owner) {
 		SMTPServersArrayCount = 0;
 	}
 	delete SMTPServers;
-	for (int i = 0; i < 1000; i++) {
-		privateKeys[i] = new TStringList;
-	};
 	invalidAccounts = new TStringList;
 	for (int i = 0; i < 200; i++) {
 		Logs[i] = new TStringList;
@@ -6176,51 +4702,18 @@ int TForm1::LoadVCL(int i) {
 		ReleaseMutex(hMutex[i][25]);
 		LoadMessages(i);
 		LoadHeaders(i);
-		ComboBox15->ItemIndex = Ini->ReadInteger("ComboBox", "15", 6);
 		ComboBox5->ItemIndex = Ini->ReadInteger("ComboBox", "5", 2);
-		ComboBox6->ItemIndex = Ini->ReadInteger("ComboBox", "6", 0);
-		ComboBox19->ItemIndex = Ini->ReadInteger("ComboBox", "19", 0);
-		ComboBox20->ItemIndex = Ini->ReadInteger("ComboBox", "20", 0);
 		ComboBox22->ItemIndex = Ini->ReadInteger("ComboBox", "22", 0);
-		CheckListBox8->Clear();
-		try {
-			CheckListBox8->Items->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-				"\\Categories\\" + Form1->companies[i] +
-				"\\Options\\TextParams.txt");
-		}
-		catch (...) {
-			//
-		}
 		Edit1->Text = Ini->ReadString("Edit", "1", "1");
 		Edit2->Text = Ini->ReadString("Edit", "2", "1");
 		Edit5->Text = Ini->ReadString("Edit", "5", "");
 		Edit6->Text = Ini->ReadString("Edit", "6", "");
 		Edit7->Text = Ini->ReadString("Edit", "7", "");
 		Edit8->Text = Ini->ReadString("Edit", "8", "1");
-		Edit9->Text = Ini->ReadString("Edit", "9", "");
-		Edit10->Text = Ini->ReadString("Edit", "10", "");
 		Edit11->Text = Ini->ReadString("Edit", "11",
 			"{%RND_ALL(1;1;1;0;0;25-60)%}");
 		Edit12->Text = Ini->ReadString("Edit", "12", "");
-		Edit13->Text = Ini->ReadString("Edit", "13", "");
-		Edit14->Text = Ini->ReadString("Edit", "14", "");
 		// Edit17->Text = Ini->ReadString("Edit", "17", "0");
-		Edit15->Text = Ini->ReadString("Edit", "15", "");
-		Edit18->Text = Ini->ReadString("Edit", "18", "");
-		Edit19->Text = Ini->ReadString("Edit", "19", "");
-		Edit20->Text = Ini->ReadString("Edit", "20", "");
-		Edit21->Text = Ini->ReadString("Edit", "21", "");
-		Edit22->Text = Ini->ReadString("Edit", "22", "");
-		Edit23->Text = Ini->ReadString("Edit", "23", "");
-		Edit24->Text = Ini->ReadString("Edit", "24", "");
-		Edit25->Text = Ini->ReadString("Edit", "25", "");
-		Edit26->Text = Ini->ReadString("Edit", "26", "");
-		Edit27->Text = Ini->ReadString("Edit", "27", "");
-		Edit28->Text = Ini->ReadString("Edit", "28", "");
-		Edit29->Text = Ini->ReadString("Edit", "29", "");
-		Edit30->Text = Ini->ReadString("Edit", "30", "");
-		Edit31->Text = Ini->ReadString("Edit", "31", "");
-		Edit32->Text = Ini->ReadString("Edit", "32", "");
 		Edit33->Text = Ini->ReadString("Edit", "33", "");
 		// Edit34->Text = Ini->ReadString("Edit", "34", "");
 		// Edit35->Text = Ini->ReadString("Edit", "35", "");
@@ -6228,38 +4721,7 @@ int TForm1::LoadVCL(int i) {
 		Edit37->Text = Ini->ReadString("Edit", "37", "");
 		Edit38->Text = Ini->ReadString("Edit", "38", "");
 		Edit39->Text = Ini->ReadString("Edit", "39", "40000");
-		Edit40->Text = Ini->ReadString("Edit", "40", "");
-		Edit46->Text = Ini->ReadString("Edit", "46", "");
-		Edit47->Text = Ini->ReadString("Edit", "47", "");
-		Edit48->Text = Ini->ReadString("Edit", "48", "");
-		Edit49->Text = Ini->ReadString("Edit", "49", "");
-		Edit50->Text = Ini->ReadString("Edit", "50", "");
-		Edit51->Text = Ini->ReadString("Edit", "51", "");
-		Edit52->Text = Ini->ReadString("Edit", "52", "");
-		Edit53->Text = Ini->ReadString("Edit", "53", "");
-		Edit54->Text = Ini->ReadString("Edit", "54", "");
-		Edit55->Text = Ini->ReadString("Edit", "55", "");
 		Edit60->Text = Ini->ReadString("Edit", "60", "http://");
-		Edit65->Text = Ini->ReadString("Edit", "65", "");
-		Edit67->Text = Ini->ReadString("Edit", "67", "");
-		Edit68->Text = Ini->ReadString("Edit", "68", "100");
-		Edit69->Text = Ini->ReadString("Edit", "69", "100");
-		Edit70->Text = Ini->ReadString("Edit", "70", "100");
-		Edit71->Text = Ini->ReadString("Edit", "71", "100");
-
-		RichEdit6->Lines->Text = Ini->ReadString("RichEdit", "6", "");
-
-		RadioButton5->Checked = Ini->ReadBool("RadioButton", "5", true);
-		if (RadioButton5->Checked == true)
-			RadioButton6->Checked = false;
-		else
-			RadioButton6->Checked = true;
-
-		RadioButton7->Checked = Ini->ReadBool("RadioButton", "7", true);
-		if (RadioButton7->Checked == true)
-			RadioButton8->Checked = false;
-		else
-			RadioButton8->Checked = true;
 
 		RadioButton1->Checked = Ini->ReadBool("RadioButton", "1", true);
 		if (RadioButton1->Checked == true)
@@ -6294,29 +4756,16 @@ int TForm1::LoadVCL(int i) {
 		StringGrid2->ColWidths[0] = Ini->ReadInteger("StringGrid2", "0", 113);
 		StringGrid2->ColWidths[1] = Ini->ReadInteger("StringGrid2", "1", 113);
 
-		String clb8 = Ini->ReadString("CheckListBox", "8", "");
-		if (clb8.Length() > 0) {
-			int index;
-			int find = clb8.Pos("_");
-			while (find > 0) {
-				try {
-					index = StrToInt(clb8.SubString(1, find - 1));
-				}
-				catch (...) {
-					index = -1;
-				}
-				if (index >= 0) {
-					if (CheckListBox8->Items->Count > index) {
-						CheckListBox8->Checked[index] = true;
-					}
-				};
-				clb8.Delete(1, find);
-				find = clb8.Pos("_");
-			}
-		};
 		LoadFilters(i);
+		// SynEdit fires OnChange on Clear(), and the OnChange handlers save the
+		// editor into the selected template file: without this guard choosing a
+		// campaign wiped its first message and header.
+		SynEdit1->OnChange = NULL;
+		SynEdit2->OnChange = NULL;
 		SynEdit1->Clear();
 		SynEdit2->Clear();
+		SynEdit1->OnChange = SynEdit1Change;
+		SynEdit2->OnChange = SynEdit2Change;
 		if (CheckListBox1->Items->Count > 0) {
 			CheckListBox1->ItemIndex = 0;
 			CheckListBox1Click(Form1);
@@ -6713,7 +5162,6 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 			MacrosMutex[a][i] = CreateMutex(NULL, false, NULL);
 			MacrosMemory[a][i] = new TStringList;
 		}
-		MemoryPic[a] = new TPicture;
 	}
 	StringGrid1->Cells[0][0] = "Выбрано";
 	StringGrid1->Cells[0][1] = "Успешно";
@@ -6789,6 +5237,10 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 			}
 		};
 	};
+	// DKIM / DMARC tab
+	LoadDmarcOptions();
+	RefreshDkimKeyList("");
+	UpdateDkimRecords();
 }
 // ---------------------------------------------------------------------------
 
@@ -6875,7 +5327,7 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 			WaitForSingleObject(hMutex[200][47], INFINITE);
 			IndexCompanyLogs = nowIndexCompany;
 			ReleaseMutex(hMutex[200][47]);
-			Form1->Caption = "RUSdot Mailer " + companies[i];
+			Form1->Caption = "RDM " + companies[i];
 			// Ensure company subdirectories exist
 			String compDir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" + companies[i];
 			if (!DirectoryExists(compDir + "\\Messages")) CreateDir(compDir + "\\Messages");
@@ -7049,24 +5501,6 @@ void __fastcall TForm1::SpeedButton19Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::SpeedButton21Click(TObject *Sender) {
-	String initfolder = "Desktop", selected_folder;
-	SelectDirectory("Выберите папку", "Desktop", selected_folder,
-		TSelectDirExtOpts() << sdNewUI << sdValidateDir << sdShowEdit <<
-		sdNewFolder, 0);
-	Edit10->Text = selected_folder;
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton20Click(TObject *Sender) {
-	String initfolder = "Desktop", selected_folder;
-	SelectDirectory("Выберите папку", "Desktop", selected_folder,
-		TSelectDirExtOpts() << sdNewUI << sdValidateDir << sdShowEdit <<
-		sdNewFolder, 0);
-	Edit9->Text = selected_folder;
-}
-// ---------------------------------------------------------------------------
-
 void __fastcall TForm1::Edit8Change(TObject *Sender) {
 	if (nowIndexCompany >= 0)
 		Ini->WriteString("Edit", "8", Edit8->Text);
@@ -7185,7 +5619,6 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 			DataFromServer Data;
 			Data.Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
 				Form1->companies[indexCompany];
-			ImageMacros tempImg;
 			Preview = false;
 			Test = true;
 			int countThread;
@@ -7221,85 +5654,6 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 				};
 			}
 			if (indexCompany >= 0) {
-				try { // грузим картинку
-					TStringList *temp = new TStringList;
-					int findImg = 0;
-					for (int i = 0; i < CheckListBox2->Count; i++) {
-						if (CheckListBox2->Checked[i] == true) {
-							temp->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-								"\\Categories\\" + companies[indexCompany] +
-								"\\Headers\\" +
-								CheckListBox2->Items->operator[](i));
-							findImg = temp->Text.Pos("{%IMAGE%}");
-							if (findImg > 0)
-								break;
-							findImg = temp->Text.Pos("{%GIF%}");
-							if (findImg > 0)
-								break;
-						};
-					};
-					delete temp;
-					if (findImg > 0) {
-						// проверка:
-						if (Edit15->Text.Length() < 0) {
-							error += "Не выбрана картинка\n";
-						}
-						else {
-							try {
-								tempImg.PatternWidthOt = StrToInt(Edit19->Text);
-								tempImg.PatternWidthDo = StrToInt(Edit20->Text);
-								tempImg.PatternHeightOt =
-									StrToInt(Edit21->Text);
-								tempImg.PatternHeightDo =
-									StrToInt(Edit22->Text);
-								tempImg.ImageWidthOt = StrToInt(Edit23->Text);
-								tempImg.ImageWidthDo = StrToInt(Edit24->Text);
-								tempImg.MoveXOt = StrToInt(Edit25->Text);
-								tempImg.MoveXDo = StrToInt(Edit26->Text);
-								tempImg.MoveYOt = StrToInt(Edit27->Text);
-								tempImg.MoveYDo = StrToInt(Edit28->Text);
-								tempImg.CompressOt = StrToInt(Edit29->Text);
-								tempImg.CompressDo = StrToInt(Edit30->Text);
-								tempImg.CutOt = StrToInt(Edit31->Text);
-								tempImg.CutDo = StrToInt(Edit32->Text);
-							}
-							catch (...) {
-								error += "Неверно указаны параметры нарезки\n";
-							}
-							tempImg.GIFFrom = StrToInt(Edit68->Text);
-							tempImg.GIFDo = StrToInt(Edit69->Text);
-							tempImg.GIFLink = Edit67->Text;
-							if (RadioButton5->Checked == true) {
-								tempImg.GIFPath = Edit65->Text;
-								WaitForSingleObject(hMutex[indexCompany][51],
-									INFINITE);
-								MemoryPic[indexCompany]->LoadFromFile
-									(tempImg.GIFPath);
-								ReleaseMutex(hMutex[indexCompany][51]);
-							}
-							else {
-								tempImg.GIFPath = Edit9->Text;
-							}
-							tempImg.GIFCompressFrom = StrToInt(Edit70->Text);
-							tempImg.GIFCompressDo = StrToInt(Edit71->Text);
-							if (RadioButton7->Checked == true) {
-								tempImg.Pic = Edit15->Text;
-								WaitForSingleObject(hMutex[indexCompany][4],
-									INFINITE);
-								MemoryPic[indexCompany]->LoadFromFile
-									(tempImg.Pic);
-								ReleaseMutex(hMutex[indexCompany][4]);
-							}
-							else {
-								tempImg.Pic = Edit10->Text;
-							}
-							tempImg.Link = Edit18->Text;
-						};
-					};
-				}
-				catch (...) {
-					error += "Не удалось загрузить картинку\n";
-				};
 				try {
 					TStringList *temp = new TStringList;
 					for (int i = 0; i < Form1->StringGrid2->RowCount; i++) {
@@ -7352,8 +5706,7 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 				ReleaseMutex(hMutex[indexCompany][21]);
 				if (error.Length() < 1) {
 					StartThread(indexCompany, 0, 1, Filters, countFilters,
-						countInFilter, filtersName, filtersOptions, tempImg,
-						"", Data);
+						countInFilter, filtersName, filtersOptions, "", Data);
 					// SpeedButton12->Enabled = false;
 				}
 				else {
@@ -7646,7 +5999,6 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 					ReleaseMutex(hMutex[indexCompany][11]);
 					Preview = false;
 					Test = false;
-					ImageMacros tempImg;
 					int countThread;
 					String error = "";
 					error = Check();
@@ -7656,102 +6008,6 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 					String filtersName[50];
 					String filtersOptions[50];
 					if (indexCompany >= 0) {
-						try { // грузим картинку
-							TStringList *temp = new TStringList;
-							int findImg = 0;
-							for (int i = 0; i < CheckListBox2->Count; i++) {
-								if (CheckListBox2->Checked[i] == true) {
-									temp->LoadFromFile
-										(ExtractFileDir(ParamStr(0)) +
-										"\\Categories\\" +
-										companies[indexCompany] +
-										"\\Headers\\" +
-										CheckListBox2->Items->operator[](i));
-									findImg = temp->Text.Pos("{%IMAGE%}");
-									if (findImg > 0)
-										break;
-									findImg = temp->Text.Pos("{%GIF%}");
-									if (findImg > 0)
-										break;
-
-								};
-							};
-							delete temp;
-							if (findImg > 0) {
-								// проверка:
-								if (Edit15->Text.Length() < 0) {
-									error += "Не выбрана картинка\n";
-								}
-								else {
-									try {
-										tempImg.PatternWidthOt =
-										StrToInt(Edit19->Text);
-										tempImg.PatternWidthDo =
-										StrToInt(Edit20->Text);
-										tempImg.PatternHeightOt =
-										StrToInt(Edit21->Text);
-										tempImg.PatternHeightDo =
-										StrToInt(Edit22->Text);
-										tempImg.ImageWidthOt =
-										StrToInt(Edit23->Text);
-										tempImg.ImageWidthDo =
-										StrToInt(Edit24->Text);
-										tempImg.MoveXOt =
-										StrToInt(Edit25->Text);
-										tempImg.MoveXDo =
-										StrToInt(Edit26->Text);
-										tempImg.MoveYOt =
-										StrToInt(Edit27->Text);
-										tempImg.MoveYDo =
-										StrToInt(Edit28->Text);
-										tempImg.CompressOt =
-										StrToInt(Edit29->Text);
-										tempImg.CompressDo =
-										StrToInt(Edit30->Text);
-										tempImg.CutOt = StrToInt(Edit31->Text);
-										tempImg.CutDo = StrToInt(Edit32->Text);
-									}
-									catch (...) {
-										error +=
-										"Неверно указаны параметры нарезки\n";
-									}
-									tempImg.GIFFrom = StrToInt(Edit68->Text);
-									tempImg.GIFDo = StrToInt(Edit69->Text);
-									tempImg.GIFLink = Edit67->Text;
-									if (RadioButton5->Checked == true) {
-										tempImg.GIFPath = Edit65->Text;
-										WaitForSingleObject(hMutex[indexCompany]
-										[51], INFINITE);
-										MemoryPic[indexCompany]->LoadFromFile
-										(tempImg.GIFPath);
-										ReleaseMutex(hMutex[indexCompany][51]);
-									}
-									else {
-										tempImg.GIFPath = Edit9->Text;
-									}
-									tempImg.GIFCompressFrom =
-										StrToInt(Edit70->Text);
-									tempImg.GIFCompressDo =
-										StrToInt(Edit71->Text);
-									if (RadioButton7->Checked == true) {
-										tempImg.Pic = Edit15->Text;
-										WaitForSingleObject(hMutex[indexCompany]
-										[4], INFINITE);
-										MemoryPic[indexCompany]->LoadFromFile
-										(tempImg.Pic);
-										ReleaseMutex(hMutex[indexCompany][4]);
-									}
-									else {
-										tempImg.Pic = Edit10->Text;
-									}
-									tempImg.Link = Edit18->Text;
-								};
-							};
-
-						}
-						catch (...) {
-							error += "Не удалось загрузить картинку\n";
-						};
 						// Загрузка базы
 						WaitForSingleObject(hMutex[200][14], INFINITE);
 						try {
@@ -7769,195 +6025,8 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 						FullBase[indexCompany]->LoadFromFile
 							(Form1->Edit12->Text);
 
-						if (Form1->Ini->ReadBool("Form22", "CheckBox1",
-							false) == true) {
-							int rejim = 0;
-							if (Form1->Ini->ReadBool("Form22", "RadioButton1",
-								false) == true)
-								rejim = 1;
-							if (Form1->Ini->ReadBool("Form22", "RadioButton2",
-								false) == true)
-								rejim = 2;
-							if (Form1->Ini->ReadBool("Form22", "RadioButton3",
-								true) == true)
-								rejim = 3;
-							if (rejim > 2) {
-								String testUser =
-									ComboBox4->Items->operator[]
-									(ComboBox4->ItemIndex);
-								try {
-									int n = StrToInt
-										(Form1->Ini->ReadString("Form22",
-										"Edit1", ""));
-									if (n > 0) {
-										int inc = 0;
-										for (int l = 0;
-										l < FullBase[indexCompany]->Count; l++)
-										{
-										if (inc >= n) {
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = 0;
-										};
-										inc++;
-										};
-									};
-								}
-								catch (System::Sysutils::Exception * ex) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-								catch (...) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-							};
-							if (rejim == 2) {
-								String testUser;
-								try {
-									int n = StrToInt
-										(Form1->Ini->ReadString("Form22",
-										"Edit1", ""));
-									if (n > 0) {
-										int inc = 0;
-										for (int l = 0;
-										l < FullBase[indexCompany]->Count; l++)
-										{
-										if (inc >= n) {
-										testUser =
-										ComboBox4->Items->operator[]
-										(rand() % ComboBox4->Items->Count);
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = 0;
-										};
-										inc++;
-										};
-									};
-								}
-								catch (System::Sysutils::Exception * ex) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-								catch (...) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-							};
-							if (rejim == 1) {
-								String testUser;
-								try {
-									int n = StrToInt
-										(Form1->Ini->ReadString("Form22",
-										"Edit1", ""));
-									if (n > 0) {
-										int index = 0;
-										int inc = 0;
-										for (int l = 0;
-										l < FullBase[indexCompany]->Count; l++)
-										{
-										if (inc >= n) {
-										testUser =
-										ComboBox4->Items->operator[](index);
-										index++;
-										if (index >= ComboBox4->Items->Count)
-										index = 0;
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = 0;
-										};
-										inc++;
-										};
-									};
-								}
-								catch (System::Sysutils::Exception * ex) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-								catch (...) {
-									WaitForSingleObject(hMutex[200][14],
-										INFINITE);
-									try {
-										Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-										Form1->StatusBar1->ShowHint = true;
-										Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-									}
-									catch (...) {
-										//
-									}
-									ReleaseMutex(hMutex[200][14]);
-								}
-							};
-						};
+						if (Form1->Ini->ReadBool("Form22", "CheckBox1", false))
+							InsertTestAddresses(FullBase[indexCompany]);
 						countBase = FullBase[indexCompany]->Count;
 						// if (countBase > 1000000)
 						// countBase = 1000000;
@@ -8069,8 +6138,7 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 
 									StartThread(indexCompany, h, countBase,
 										Filters, countFilters, countInFilter,
-										filtersName, filtersOptions, tempImg,
-										"", Data);
+										filtersName, filtersOptions, "", Data);
 									indexProxy++;
 									if (indexProxy >= RichEdit4->Lines->Count) {
 										indexProxy = 0;
@@ -8142,7 +6210,6 @@ void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
 				Form1->companies[indexCompany];
 			Test = true;
 			Preview = true;
-			ImageMacros tempImg;
 			int countThread;
 			String error = "";
 			error = Check();
@@ -8178,91 +6245,15 @@ void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
 							FindClose(Search);
 						};
 					}
-					// грузим картинку
-					TStringList *temp = new TStringList;
-					int findImg = 0;
-					for (int i = 0; i < CheckListBox2->Count; i++) {
-						if (CheckListBox2->Checked[i] == true) {
-							temp->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-								"\\Categories\\" + companies[indexCompany] +
-								"\\Headers\\" +
-								CheckListBox2->Items->operator[](i));
-							findImg = temp->Text.Pos("{%IMAGE%}");
-							if (findImg > 0)
-								break;
-							findImg = temp->Text.Pos("{%GIF%}");
-							if (findImg > 0)
-								break;
-						};
-					};
-					delete temp;
-					if (findImg > 0) {
-						// проверка:
-						if (Edit15->Text.Length() < 0) {
-							error += "Не выбрана картинка\n";
-						}
-						else {
-							try {
-								tempImg.PatternWidthOt = StrToInt(Edit19->Text);
-								tempImg.PatternWidthDo = StrToInt(Edit20->Text);
-								tempImg.PatternHeightOt =
-									StrToInt(Edit21->Text);
-								tempImg.PatternHeightDo =
-									StrToInt(Edit22->Text);
-								tempImg.ImageWidthOt = StrToInt(Edit23->Text);
-								tempImg.ImageWidthDo = StrToInt(Edit24->Text);
-								tempImg.MoveXOt = StrToInt(Edit25->Text);
-								tempImg.MoveXDo = StrToInt(Edit26->Text);
-								tempImg.MoveYOt = StrToInt(Edit27->Text);
-								tempImg.MoveYDo = StrToInt(Edit28->Text);
-								tempImg.CompressOt = StrToInt(Edit29->Text);
-								tempImg.CompressDo = StrToInt(Edit30->Text);
-								tempImg.CutOt = StrToInt(Edit31->Text);
-								tempImg.CutDo = StrToInt(Edit32->Text);
-							}
-							catch (...) {
-								error += "Неверно указаны параметры нарезки\n";
-							}
-							tempImg.GIFFrom = StrToInt(Edit68->Text);
-							tempImg.GIFDo = StrToInt(Edit69->Text);
-							tempImg.GIFLink = Edit67->Text;
-							if (RadioButton5->Checked == true) {
-								tempImg.GIFPath = Edit65->Text;
-								WaitForSingleObject(hMutex[indexCompany][51],
-									INFINITE);
-								MemoryPic[indexCompany]->LoadFromFile
-									(tempImg.GIFPath);
-								ReleaseMutex(hMutex[indexCompany][51]);
-							}
-							else {
-								tempImg.GIFPath = Edit9->Text;
-							}
-							tempImg.GIFCompressFrom = StrToInt(Edit70->Text);
-							tempImg.GIFCompressDo = StrToInt(Edit71->Text);
-							if (RadioButton7->Checked == true) {
-								tempImg.Pic = Edit15->Text;
-								WaitForSingleObject(hMutex[indexCompany][4],
-									INFINITE);
-								MemoryPic[indexCompany]->LoadFromFile
-									(tempImg.Pic);
-								ReleaseMutex(hMutex[indexCompany][4]);
-							}
-							else {
-								tempImg.Pic = Edit10->Text;
-							}
-							tempImg.Link = Edit18->Text;
-						};
-					};
 				}
 				catch (...) {
-					error += "Не удалось загрузить картинку\n";
+					error += "Не удалось загрузить макросы\n";
 				};
 				if (error.Length() < 1) {
 					countThread = 1;
 					for (int h = 0; h < countThread; h++) {
 						StartThread(indexCompany, h, 1, Filters, countFilters,
-							countInFilter, filtersName, filtersOptions, tempImg,
-							"", Data);
+							countInFilter, filtersName, filtersOptions, "", Data);
 					};
 					Form9->Show();
 				}
@@ -8482,7 +6473,6 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 				ReleaseMutex(hMutex[indexCompany][11]);
 				Preview = false;
 				Test = false;
-				ImageMacros tempImg;
 				int countThread;
 				String error = "";
 				error = Check();
@@ -8492,91 +6482,6 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 				String filtersName[50];
 				String filtersOptions[50];
 				if (indexCompany >= 0) {
-					try { // грузим картинку
-						TStringList *temp = new TStringList;
-						int findImg = 0;
-						for (int i = 0; i < CheckListBox2->Count; i++) {
-							if (CheckListBox2->Checked[i] == true) {
-								temp->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-									"\\Categories\\" + companies[indexCompany] +
-									"\\Headers\\" +
-									CheckListBox2->Items->operator[](i));
-								findImg = temp->Text.Pos("{%IMAGE%}");
-								if (findImg > 0)
-									break;
-								findImg = temp->Text.Pos("{%GIF%}");
-								if (findImg > 0)
-									break;
-							};
-						};
-						delete temp;
-						if (findImg > 0) {
-							// проверка:
-							if (Edit15->Text.Length() < 0) {
-								error += "Не выбрана картинка\n";
-							}
-							else {
-								try {
-									tempImg.PatternWidthOt =
-										StrToInt(Edit19->Text);
-									tempImg.PatternWidthDo =
-										StrToInt(Edit20->Text);
-									tempImg.PatternHeightOt =
-										StrToInt(Edit21->Text);
-									tempImg.PatternHeightDo =
-										StrToInt(Edit22->Text);
-									tempImg.ImageWidthOt =
-										StrToInt(Edit23->Text);
-									tempImg.ImageWidthDo =
-										StrToInt(Edit24->Text);
-									tempImg.MoveXOt = StrToInt(Edit25->Text);
-									tempImg.MoveXDo = StrToInt(Edit26->Text);
-									tempImg.MoveYOt = StrToInt(Edit27->Text);
-									tempImg.MoveYDo = StrToInt(Edit28->Text);
-									tempImg.CompressOt = StrToInt(Edit29->Text);
-									tempImg.CompressDo = StrToInt(Edit30->Text);
-									tempImg.CutOt = StrToInt(Edit31->Text);
-									tempImg.CutDo = StrToInt(Edit32->Text);
-								}
-								catch (...) {
-									error +=
-										"Неверно указаны параметры нарезки\n";
-								}
-								tempImg.GIFFrom = StrToInt(Edit68->Text);
-								tempImg.GIFDo = StrToInt(Edit69->Text);
-								tempImg.GIFLink = Edit67->Text;
-								if (RadioButton5->Checked == true) {
-									tempImg.GIFPath = Edit65->Text;
-									WaitForSingleObject(hMutex[indexCompany]
-										[51], INFINITE);
-									MemoryPic[indexCompany]->LoadFromFile
-										(tempImg.GIFPath);
-									ReleaseMutex(hMutex[indexCompany][51]);
-								}
-								else {
-									tempImg.GIFPath = Edit9->Text;
-								}
-								tempImg.GIFCompressFrom =
-									StrToInt(Edit70->Text);
-								tempImg.GIFCompressDo = StrToInt(Edit71->Text);
-								if (RadioButton7->Checked == true) {
-									tempImg.Pic = Edit15->Text;
-									WaitForSingleObject(hMutex[indexCompany][4],
-										INFINITE);
-									MemoryPic[indexCompany]->LoadFromFile
-										(tempImg.Pic);
-									ReleaseMutex(hMutex[indexCompany][4]);
-								}
-								else {
-									tempImg.Pic = Edit10->Text;
-								}
-								tempImg.Link = Edit18->Text;
-							};
-						};
-					}
-					catch (...) {
-						error += "Не удалось загрузить картинку\n";
-					};
 					// Загрузка базы
 					WaitForSingleObject(hMutex[200][14], INFINITE);
 					try {
@@ -8593,195 +6498,9 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 					WaitForSingleObject(hMutex[indexCompany][9], INFINITE);
 					FullBase[indexCompany]->LoadFromFile(Form1->Edit12->Text);
 
-					sended->Sorted = true;
-					int findSended;
-					for (int p = 0; p < FullBase[indexCompany]->Count; p++) {
-						if (sended->Find(FullBase[indexCompany]->operator[](p),
-							findSended) == true) {
-							FullBase[indexCompany]->Delete(p);
-							p--;
-						};
-					};
-					if (Form1->Ini->ReadBool("Form22", "CheckBox1",
-						false) == true) {
-						int rejim = 0;
-						if (Form1->Ini->ReadBool("Form22", "RadioButton1",
-							false) == true)
-							rejim = 1;
-						if (Form1->Ini->ReadBool("Form22", "RadioButton2",
-							false) == true)
-							rejim = 2;
-						if (Form1->Ini->ReadBool("Form22", "RadioButton3",
-							true) == true)
-							rejim = 3;
-						if (rejim > 2) {
-							String testUser =
-								ComboBox4->Items->operator[]
-								(ComboBox4->ItemIndex);
-							try {
-								int n = StrToInt
-									(Form1->Ini->ReadString("Form22",
-									"Edit1", "0"));
-								if (n > 0) {
-									int inc = 0;
-									for (int l = 0;
-									l < FullBase[indexCompany]->Count; l++) {
-										if (inc >= n) {
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = -1;
-										};
-										inc++;
-									};
-								};
-							}
-							catch (System::Sysutils::Exception * ex) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-							catch (...) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-						};
-						if (rejim == 2) {
-							String testUser;
-							try {
-								int n = StrToInt
-									(Form1->Ini->ReadString("Form22",
-									"Edit1", "0"));
-								if (n > 0) {
-									int inc = 0;
-									for (int l = 0;
-									l < FullBase[indexCompany]->Count; l++) {
-										if (inc >= n) {
-										testUser =
-										ComboBox4->Items->operator[]
-										(rand() % ComboBox4->Items->Count);
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = -1;
-										};
-										inc++;
-									};
-								};
-							}
-							catch (System::Sysutils::Exception * ex) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-							catch (...) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-						};
-						if (rejim == 1) {
-							String testUser;
-							try {
-								int n = StrToInt
-									(Form1->Ini->ReadString("Form22",
-									"Edit1", "0"));
-								if (n > 0) {
-									int index = 0;
-									int inc = 0;
-									for (int l = 0;
-									l < FullBase[indexCompany]->Count; l++) {
-										if (inc >= n) {
-										testUser =
-										ComboBox4->Items->operator[](index);
-										index++;
-										if (index >= ComboBox4->Items->Count)
-										index = 0;
-										FullBase[indexCompany]->Insert(l,
-										testUser);
-										inc = -1;
-										};
-										inc++;
-									};
-								};
-							}
-							catch (System::Sysutils::Exception * ex) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка: " + ex->Message;
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-							catch (...) {
-								WaitForSingleObject(hMutex[200][14], INFINITE);
-								try {
-									Form1->StatusBar1->Panels->operator[](0)
-										->Text =
-										"Ошибка " + MyTimeString
-										(Now().CurrentTime());
-									Form1->StatusBar1->ShowHint = true;
-									Form1->StatusBar1->Hint =
-										"Ошибка при добавлении тестовых ящиков";
-								}
-								catch (...) {
-									//
-								}
-								ReleaseMutex(hMutex[200][14]);
-							}
-						};
-					};
+					RemoveSentAddresses(FullBase[indexCompany], sended);
+					if (Form1->Ini->ReadBool("Form22", "CheckBox1", false))
+						InsertTestAddresses(FullBase[indexCompany]);
 					countBase = FullBase[indexCompany]->Count;
 					if (countBase > 1000000)
 						countBase = 1000000;
@@ -8882,7 +6601,7 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 							for (int h = 0; h < countThread; h++) {
 								StartThread(indexCompany, h, countBase, Filters,
 									countFilters, countInFilter, filtersName,
-									filtersOptions, tempImg, "", Data);
+									filtersOptions, "", Data);
 								indexProxy++;
 								if (indexProxy >= RichEdit4->Lines->Count) {
 									indexProxy = 0;
@@ -9175,120 +6894,10 @@ void __fastcall TForm1::SpeedButton36Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::SpeedButton37Click(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		OpenImage->Execute();
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::OpenImageCanClose(TObject *Sender, bool &CanClose) {
-	Edit15->Text = OpenImage->FileName;
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit15Change(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		Ini->WriteString("Edit", "15", Edit15->Text);
-		try {
-			picture->LoadFromFile(Edit15->Text);
-			InfoAboutPicture();
-		}
-		catch (...) {
-			//
-		}
-	};
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit18Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "18", Edit18->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit19Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "19", Edit19->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit20Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "20", Edit20->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit21Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "21", Edit21->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit22Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "22", Edit22->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit23Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "23", Edit23->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit24Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "24", Edit24->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit25Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "25", Edit25->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit26Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "26", Edit26->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit27Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "27", Edit27->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit28Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "28", Edit28->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit29Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "29", Edit29->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit30Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "30", Edit30->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit31Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "31", Edit31->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit32Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "32", Edit32->Text);
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton7Click(TObject *Sender) {
 	if (nowIndexCompany >= 0) {
@@ -9300,12 +6909,6 @@ void __fastcall TForm1::SpeedButton7Click(TObject *Sender) {
 
 void __fastcall TForm1::SpeedButton15Click(TObject *Sender) {
 	SpeedButton7Click(Form1);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::ComboBox15Select(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteInteger("ComboBox", "15", ComboBox15->ItemIndex);
 }
 // ---------------------------------------------------------------------------
 
@@ -9342,311 +6945,47 @@ void __fastcall TForm1::BlackListOpenCanClose(TObject *Sender, bool &CanClose) {
 }
 // ---------------------------------------------------------------------------
 
-DWORD WINAPI ThreadMinusURL(LPVOID lpParameter) {
-	try {
-		TStringList *WhiteList = new TStringList;
-		TStringList *BlackList = new TStringList;
-		char * path = AnsiString(Form1->Edit12->Text).c_str();
-		int countBase = 0;
-		std::ifstream f(path, std::ios::in | std::ios::binary);
-		std::string s;
-		String S;
-		if (!f) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			while (getline(f, s)) {
-				countBase++;
-			};
-			Form1->ProgressBar1->Position = 0;
-		};
-		f.close();
-		float floatCountBase = countBase, indexBase = 0;
-		std::ifstream f1(path, std::ios::in | std::ios::binary);
-		if (!f1) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			Form1->Label42->Caption = "Загрузка базы";
-			while (getline(f1, s)) {
-				if ((int)(indexBase / floatCountBase * 100) <
-					(int)((indexBase + 1) / floatCountBase * 100)) {
-					Form1->ProgressBar1->Position =
-						(int)((indexBase + 1) / floatCountBase * 100);
-				};
-				indexBase++;
-				S = String(s.data());
-				int find1 = S.Pos("\r");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\r");
-				};
-				find1 = S.Pos("\n");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\n");
-				};
-				WhiteList->Append(S);
-			};
-			Form1->Label42->Caption = "Сортировка базы...";
-			WhiteList->Sort();
-			f1.close();
-			// Грузим блэклист
-			Form1->Label42->Caption = "Загрузка BlackList...";
-			THTTPSend *http = new THTTPSend;
-			http->HTTPMethod("GET", Form1->Edit33->Text);
-			http->Document->Position = 0;
-			BlackList->LoadFromStream(http->Document);
-			delete http;
-			float floatCountBlackList = BlackList->Count, indexBlackList = 0;
-			bool findBlack;
-			int indexFind;
-			Form1->Label42->Caption = "Вычетание...";
-			String S2;
-			for (int i = 0; i < BlackList->Count; i++) {
-				if ((int)(indexBlackList / floatCountBlackList * 100) <
-					(int)((indexBlackList + 1) / floatCountBlackList * 100)) {
-					Form1->ProgressBar1->Position =
-						(int)((indexBlackList + 1) / floatCountBlackList * 100);
-				};
-				indexBlackList++;
-				S2 = BlackList->operator[](i);
-				int find = S2.Pos("\r");
-				while (find > 0) {
-					S2.Delete(find, 1);
-					find = S2.Pos("\r");
-				};
-				find = S2.Pos("\n");
-				while (find > 0) {
-					S2.Delete(find, 1);
-					find = S2.Pos("\n");
-				};
 
-				findBlack = WhiteList->Find(S2, indexFind);
-				while (findBlack == true) {
-					WhiteList->Delete(indexFind);
-					findBlack = WhiteList->Find(S2, indexFind);
-				};
-
-			};
-			Form1->Label42->Caption = "Сохранение...";
-			WhiteList->SaveToFile(Form1->Edit12->Text);
-			Form1->Label42->Caption = "Сохранено";
-
-		};
-		delete WhiteList;
-		delete BlackList;
-	}
-	catch (System::Sysutils::Exception * ex) {
-		Form1->Label42->Caption = ex->Message;
-	}
-	return 0;
-}
-
-DWORD WINAPI ThreadMinusBase(LPVOID lpParameter) {
-	try {
-		TStringList *WhiteList = new TStringList;
-		char * path = AnsiString(Form1->Edit12->Text).c_str();
-		int countBase = 0;
-		std::ifstream f(path, std::ios::in | std::ios::binary);
-		std::string s;
-		String S;
-		if (!f) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			while (getline(f, s)) {
-				countBase++;
-			};
-			Form1->ProgressBar1->Position = 0;
-		};
-		f.close();
-		float floatCountBase = countBase, indexBase = 0;
-		std::ifstream f1(path, std::ios::in | std::ios::binary);
-		if (!f1) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			Form1->Label42->Caption = "Загрузка базы";
-			while (getline(f1, s)) {
-				if ((int)(indexBase / floatCountBase * 100) <
-					(int)((indexBase + 1) / floatCountBase * 100)) {
-					Form1->ProgressBar1->Position =
-						(int)((indexBase + 1) / floatCountBase * 100);
-				};
-				indexBase++;
-				S = String(s.data());
-				int find1 = S.Pos("\r");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\r");
-				};
-				find1 = S.Pos("\n");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\n");
-				};
-				WhiteList->Append(S);
-			};
-			Form1->Label42->Caption = "Сортировка базы...";
-			WhiteList->Sort();
-			f1.close();
-			// Грузим блэклист
-			char * path2 = AnsiString(Form1->Edit33->Text).c_str();
-			int countBlackList = 0;
-			std::ifstream f2(path2, std::ios::in | std::ios::binary);
-			std::string s2;
-			String S2;
-			if (!f2) {
-				Form1->Label42->Caption = "Ошибка открытия BlackList";
-			}
-			else {
-				while (getline(f2, s2)) {
-					countBlackList++;
-				};
-				Form1->ProgressBar1->Position = 0;
-			};
-			f2.close();
-			float floatCountBlackList = countBlackList, indexBlackList = 0;
-			std::ifstream f22(path2, std::ios::in | std::ios::binary);
-			if (!f22) {
-				Form1->Label42->Caption = "Ошибка открытия BlackList";
-			}
-			else {
-				bool findBlack;
-				int indexFind;
-				Form1->Label42->Caption = "Вычетание...";
-				while (getline(f22, s2)) {
-					if ((int)(indexBlackList / floatCountBlackList * 100) <
-						(int)((indexBlackList + 1) / floatCountBlackList * 100))
-					{
-						Form1->ProgressBar1->Position =
-							(int)((indexBlackList + 1)
-							/ floatCountBlackList * 100);
-					};
-					indexBlackList++;
-					S2 = String(s2.data());
-					int find = S2.Pos("\r");
-					while (find > 0) {
-						S2.Delete(find, 1);
-						find = S2.Pos("\r");
-					};
-					find = S2.Pos("\n");
-					while (find > 0) {
-						S2.Delete(find, 1);
-						find = S2.Pos("\n");
-					};
-
-					findBlack = WhiteList->Find(S2, indexFind);
-					while (findBlack == true) {
-						WhiteList->Delete(indexFind);
-						findBlack = WhiteList->Find(S2, indexFind);
-					};
-
-				};
-				Form1->Label42->Caption = "Сохранение...";
-				f22.close();
-				WhiteList->SaveToFile(Form1->Edit12->Text);
-				Form1->Label42->Caption = "Сохранено";
-			}
-
-		};
-		delete WhiteList;
-	}
-	catch (System::Sysutils::Exception * ex) {
-		Form1->Label42->Caption = ex->Message;
-	}
-	return 0;
-}
 
 void __fastcall TForm1::SpeedButton32Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		DWORD id;
-		if (CheckBox15->Checked) {
-			HANDLE thread = CreateThread(NULL, 0U, ThreadMinusURL, NULL,
-				THREAD_PRIORITY_NORMAL, &id);
-			CloseHandle(thread); // Пока не знаею зачем
-		}
-		else {
-			HANDLE thread = CreateThread(NULL, 0U, ThreadMinusBase, NULL,
-				THREAD_PRIORITY_NORMAL, &id);
-			CloseHandle(thread); // Пока не знаею зачем
-		};
-
-	};
+	if (nowIndexCompany < 0)
+		return;
+	std::wstring base = ToWide(Edit12->Text.Trim());
+	std::wstring black = ToWide(Edit33->Text.Trim());
+	if (base.empty() || black.empty()) {
+		ShowMessage("Укажите базу и файл (или URL) с адресами для вычитания");
+		return;
+	}
+	basetools::Result r;
+	if (CheckBox15->Checked)
+		r = RunBaseJob("Загрузка списка и вычитание...",
+		[base, black](basetools::Progress & p) {
+		return SubtractUrl(base, black, p);
+	});
+	else
+		r = RunBaseJob("Вычитание...", [base, black](basetools::Progress & p) {
+		return basetools::SubtractFile(base, black, &p);
+	});
+	if (r.ok) {
+		Label42->Caption = "Удалено " + Thousands(r.removed) + ", осталось " +
+			Thousands(r.lines);
+		Label46->Caption = Thousands(r.lines) + " (" +
+			companies[nowIndexCompany] + ")";
+	}
 }
 // ---------------------------------------------------------------------------
 
-DWORD WINAPI ThreadMix(LPVOID lpParameter) {
-	try {
-		TStringList *WhiteList = new TStringList;
-		char * path = AnsiString(Form1->Edit12->Text).c_str();
-		int countBase = 0;
-		std::ifstream f(path, std::ios::in | std::ios::binary);
-		std::string s;
-		String S;
-		if (!f) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			while (getline(f, s)) {
-				countBase++;
-			};
-			Form1->ProgressBar1->Position = 0;
-		};
-		f.close();
-		float floatCountBase = countBase, indexBase = 0;
-		std::ifstream f1(path, std::ios::in | std::ios::binary);
-		if (!f1) {
-			Form1->Label42->Caption = "Ошибка открытия базы";
-		}
-		else {
-			Form1->Label42->Caption = "Загрузка базы";
-			while (getline(f1, s)) {
-				if ((int)(indexBase / floatCountBase * 100) <
-					(int)((indexBase + 1) / floatCountBase * 100)) {
-					Form1->ProgressBar1->Position =
-						(int)((indexBase + 1) / floatCountBase * 100);
-				};
-				indexBase++;
-				S = String(s.data());
-				int find1 = S.Pos("\r");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\r");
-				};
-				find1 = S.Pos("\n");
-				while (find1 > 0) {
-					S.Delete(find1, 1);
-					find1 = S.Pos("\n");
-				};
-				WhiteList->Append(S);
-			};
-			f1.close();
-			Form1->Label42->Caption = CheckLang[107] + "...";
-			for (int i = 0; i < WhiteList->Count; i++) {
-				WhiteList->Exchange(i, myRand(WhiteList->Count));
-			};
-			Form1->Label42->Caption = CheckLang[98] + "...";
-			WhiteList->SaveToFile(Form1->Edit12->Text);
-			Form1->Label42->Caption = CheckLang[83];
-		};
-		delete WhiteList;
-
-	}
-	catch (System::Sysutils::Exception * ex) {
-		Form1->Label42->Caption = ex->Message;
-	}
-	return 0;
-}
 
 void __fastcall TForm1::SpeedButton40Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		DWORD id;
-		HANDLE thread = CreateThread(NULL, 0U, ThreadMix, NULL,
-			THREAD_PRIORITY_NORMAL, &id);
-		CloseHandle(thread); // Пока не знаею зачем
-	};
+	if (nowIndexCompany < 0 || Edit12->Text.Trim().IsEmpty())
+		return;
+	std::wstring base = ToWide(Edit12->Text.Trim());
+	basetools::Result r = RunBaseJob("Перемешивание...",
+		[base](basetools::Progress & p) {
+		return basetools::Shuffle(base, &p);
+	});
+	if (r.ok)
+		Label42->Caption = "Перемешано строк: " + Thousands(r.lines);
 }
 // ---------------------------------------------------------------------------
 
@@ -9655,94 +6994,11 @@ void __fastcall TForm1::SpeedButton40Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::FormShow(TObject *Sender) {
+	// Form1 is the main form: start the timers once every dialog exists.
+	Timer1->Enabled = true;
+	DateTimer->Enabled = true;
 	try { DateTimerTimer(Form1); } catch(...) {}
 	MonthCalendar1->Date = Now().CurrentDate();
-	// try {
-
-	// }
-	// catch (...) {
-	// RichEdit1->Lines->Clear();
-	// }
-	/* SpeedButton1->Caption = Form1Lang[0];
-	 SpeedButton9->Caption = Form1Lang[1];
-	 SpeedButton11->Caption = Form1Lang[3];
-	 SpeedButton12->Caption = Form1Lang[4];
-	 SpeedButton4->Caption = Form1Lang[5]; // Изменить
-	 SpeedButton5->Caption = Form1Lang[5];
-	 SpeedButton6->Caption = Form1Lang[5];
-	 SpeedButton18->Caption = Form1Lang[5];
-	 SpeedButton27->Caption = Form1Lang[5];
-	 TabSheet3->Caption = Form1Lang[6];
-	 TabSheet4->Caption = Form1Lang[7];
-	 TabSheet5->Caption = Form1Lang[8];
-	 TabSheet6->Caption = Form1Lang[9];
-	 TabSheet7->Caption = Form1Lang[10];
-	 TabSheet9->Caption = Form1Lang[12];
-	 TabSheet10->Caption = Form1Lang[13];
-	 TabSheet11->Caption = Form1Lang[14];
-	 SpeedButton7->Caption = Form1Lang[15]; // макросы
-	 SpeedButton15->Caption = Form1Lang[15];
-	 SpeedButton8->Caption = Form1Lang[16]; // Предпросмотр
-	 SpeedButton16->Caption = Form1Lang[16];
-	 SpeedButton2->Caption = Form1Lang[17]; // удалить
-	 SpeedButton14->Caption = Form1Lang[17];
-	 SpeedButton3->Caption = Form1Lang[18]; // добавить
-	 SpeedButton13->Caption = Form1Lang[18];
-	 SpeedButton26->Caption = Form1Lang[18];
-	 SpeedButton30->Caption = Form1Lang[19];
-	 Label1->Caption = Form1Lang[20];
-	 Label2->Caption = Form1Lang[21];
-	 Label3->Caption = Form1Lang[22];
-	 CheckBox1->Caption = Form1Lang[23]; // Случайно
-	 RadioButton3->Caption = Form1Lang[23];
-	 RadioButton1->Caption = Form1Lang[23];
-	 CheckBox2->Caption = Form1Lang[23];
-	 CheckBox3->Caption = Form1Lang[23];
-	 Label5->Caption = Form1Lang[25]; // от
-	 Label7->Caption = Form1Lang[25];
-	 Label6->Caption = Form1Lang[26]; // до
-	 Label8->Caption = Form1Lang[26];
-	 CheckBox6->Caption = Form1Lang[27];
-	 Label9->Caption = Form1Lang[28];
-	 CheckBox15->Caption = Form1Lang[30];
-	 CheckBox14->Caption = Form1Lang[33];
-	 GroupBox5->Caption = Form1Lang[34];
-	 GroupBox4->Caption = Form1Lang[35];
-	 RadioButton2->Caption = Form1Lang[36];
-	 RadioButton4->Caption = Form1Lang[36];
-	 SpeedButton37->Caption = Form1Lang[48];
-	 Label4->Caption = Form1Lang[49] + ":";
-	 Label24->Caption = Form1Lang[50] + ":";
-	 Label30->Caption = Form1Lang[51] + ":";
-	 Label32->Caption = Form1Lang[52] + ":";
-	 Label39->Caption = Form1Lang[53] + ":";
-	 Label27->Caption = Form1Lang[54] + ":";
-	 Label31->Caption = Form1Lang[55] + ":";
-	 Label34->Caption = Form1Lang[56] + ":";
-	 Label28->Caption = Form1Lang[57] + ":";
-	 Label29->Caption = Form1Lang[58] + ":";
-	 Label36->Caption = Form1Lang[59] + ":";
-	 GroupBox17->Caption = Form1Lang[61];
-	 SpeedButton29->Caption = Form1Lang[62];
-	 SpeedButton28->Caption = Form1Lang[63];
-	 SpeedButton36->Caption = Form1Lang[64];
-	 SpeedButton31->Caption = Form1Lang[64];
-	 GroupBox18->Caption = Form1Lang[65];
-	 SpeedButton33->Caption = Form1Lang[66];
-	 GroupBox12->Caption = Form1Lang[67];
-	 CheckBox12->Caption = Form1Lang[68];
-	 SpeedButton34->Caption = Form1Lang[69];
-	 GroupBox14->Caption = Form1Lang[73];
-	 Label25->Caption = Form1Lang[74] + ":";
-	 Label26->Caption = Form1Lang[75] + ":";
-	 GroupBox19->Caption = Form1Lang[76];
-
-	 SpeedButton32->Caption = Form1Lang[78];
-	 SpeedButton38->Caption = Form1Lang[79];
-	 CheckBox15->Caption = Form1Lang[80];
-	 SpeedButton40->Caption = Form1Lang[82];
-	 Label40->Caption = Form1Lang[85];
-	 Label41->Caption = Form1Lang[86]; */
 
 	StringGrid1->Cells[0][0] = CheckLang[64];
 	StringGrid1->Cells[0][1] = CheckLang[65];
@@ -9775,118 +7031,39 @@ void __fastcall TForm1::Edit36Change(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton17Click(TObject *Sender) {
-	int count = 0;
-	int get = 0;
-	if (StringGrid4->Row > 0 || StringGrid4->Row < StringGrid4->RowCount) {
-		try {
-			count = StrToInt(Edit36->Text);
-		}
-		catch (...) {
-			count = -1;
-			ShowMessage("Укажите сколько строк необходимо взять из базы");
-		};
-		if (count > 0) {
-			TStringList *temp = new TStringList;
-			// TStringList *out = new TStringList;
-			try {
-				String path =
-					(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-					Form1->companies[Form1->nowIndexCompany] + "\\Bases\\" +
-					StringGrid4->Cells[0][StringGrid4->Row] + ".txt");
-				std::ifstream f1(AnsiString(path).c_str(),
-					std::ios::in | std::ios::binary);
-				std::string s;
-				String S;
-				int find;
-				int b = 0;
-				if (!f1) {
-					//
-				}
-				else {
-					while (getline(f1, s)) {
-						if (b < count) {
-							try {
-								S = String(s.data());
-								find = S.Pos("\n");
-								while (find > 0) {
-									S.Delete(find, 1);
-									find = S.Pos("\n");
-								};
-								find = S.Pos("\r");
-								while (find > 0) {
-									S.Delete(find, 1);
-									find = S.Pos("\r");
-								};
-								temp->Append(S);
-							}
-							catch (...) {
-								//
-							}
-						}
-						else {
-							break;
-						};
-						b++;
-					};
-				};
-				get = temp->Count;
-				f1.close();
-				temp->SaveToFile(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[Form1->nowIndexCompany]
-					+ "\\Bases\\TempBase.txt");
-				temp->Clear();
-				path = (ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-					Form1->companies[Form1->nowIndexCompany] + "\\Bases\\" +
-					StringGrid4->Cells[0][StringGrid4->Row] + ".txt");
-				std::ifstream f3(AnsiString(path).c_str(),
-					std::ios::in | std::ios::binary);
-				b = 0;
-				if (!f3) {
-					//
-				}
-				else {
-					while (getline(f3, s)) {
-						if (b >= count) {
-							try {
-								S = String(s.data());
-								find = S.Pos("\n");
-								while (find > 0) {
-									S.Delete(find, 1);
-									find = S.Pos("\n");
-								};
-								find = S.Pos("\r");
-								while (find > 0) {
-									S.Delete(find, 1);
-									find = S.Pos("\r");
-								};
-								temp->Append(S);
-							}
-							catch (...) {
-								//
-							}
-						};
-						b++;
-					};
-				};
-				f3.close();
-				temp->SaveToFile(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[Form1->nowIndexCompany]
-					+ "\\Bases\\" + StringGrid4->Cells[0][StringGrid4->Row] +
-					".txt");
-				Edit12->Text = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-					Form1->companies[Form1->nowIndexCompany] +
-					"\\Bases\\TempBase.txt";
-				Edit12Change(Form1);
-				LoadBases(nowIndexCompany);
-				ShowMessage("Из базы было успешно взято " + IntToStr(get) +
-					" строк");
-			}
-			catch (System::Sysutils::Exception * ex) {
-				ShowMessage(ex->Message);
-			};
-			delete temp;
-		};
-	};
+	if (nowIndexCompany < 0)
+		return;
+	int row = StringGrid4->Row;
+	String name = StringGrid4->Cells[0][row];
+	if (row < 1 || name.IsEmpty()) {
+		ShowMessage("Выберите базу в списке");
+		return;
+	}
+	long long count = StrToInt64Def(Edit36->Text.Trim(), 0);
+	if (count <= 0) {
+		ShowMessage("Укажите, сколько строк взять из базы");
+		return;
+	}
+	String takenPath = BasesDir(nowIndexCompany) + "TempBase.txt";
+	std::wstring base = ToWide(BasesDir(nowIndexCompany) + name + ".txt");
+	std::wstring taken = ToWide(takenPath);
+	basetools::Result r = RunBaseJob("Выборка из базы...",
+		[base, count, taken](basetools::Progress & p) {
+		return basetools::Take(base, count, taken, &p);
+	});
+	if (!r.ok) {
+		ShowMessage(BaseError(r));
+		return;
+	}
+	Edit12->Text = takenPath;
+	Edit12Change(Form1);
+	LoadBases(nowIndexCompany);
+	if (row < StringGrid4->RowCount && StringGrid4->Cells[0][row] == name)
+		StringGrid4->Cells[1][row] = IntToStr(r.lines);
+	Label46->Caption = Thousands(r.taken) + " (" + companies[nowIndexCompany] +
+		")";
+	Label42->Caption = "Взято " + Thousands(r.taken) + " строк, в базе " + name +
+		" осталось " + Thousands(r.lines);
 }
 // ---------------------------------------------------------------------------
 
@@ -9932,33 +7109,36 @@ void __fastcall TForm1::SpeedButton48Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton49Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		tableInsideCompany[nowIndexCompany]->Clear();
-		for (int i = 0; i < StringGrid4->RowCount - 1; i++) {
-			int countStrings = 0;
-			char * path =
-				AnsiString(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-				Form1->companies[nowIndexCompany] + "\\Bases\\" +
-				StringGrid4->Cells[0][i + 1] + ".txt").c_str();
-			std::ifstream f(path, std::ios::in | std::ios::binary);
-			std::string s;
-			String S;
-			if (!f) {
-				//
-			}
-			else {
-				while (getline(f, s)) {
-					countStrings++;
-				};
-				Form1->StringGrid4->Cells[1][i + 1] = IntToStr(countStrings);
-			};
-			tableInsideCompany[nowIndexCompany]->Append(IntToStr(countStrings));
-		};
-		tableInsideCompany[nowIndexCompany]->SaveToFile
-			(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-			Form1->companies[nowIndexCompany] +
-			"\\Options\\TableInsideCompany.txt");
+	if (nowIndexCompany < 0)
+		return;
+	std::vector<std::wstring> paths;
+	for (int i = 1; i < StringGrid4->RowCount; i++)
+		paths.push_back(ToWide(BasesDir(nowIndexCompany) +
+		StringGrid4->Cells[0][i] + ".txt"));
+	std::vector<long long> counts(paths.size(), -1);
+	RunBaseJob("Пересчёт баз...", [&paths, &counts](basetools::Progress & p) {
+		basetools::Result all;
+		all.ok = true;
+		for (size_t i = 0; i < paths.size(); i++) {
+			basetools::Result one = basetools::CountLines(paths[i], NULL);
+			counts[i] = one.ok ? one.lines : -1;
+			all.lines += one.ok ? one.lines : 0;
+			p.percent = (int)((i + 1) * 100 / paths.size());
+		}
+		return all;
+	});
+	tableInsideCompany[nowIndexCompany]->Clear();
+	for (size_t i = 0; i < counts.size(); i++) {
+		if (StringGrid4->Cells[0][(int)i + 1].IsEmpty())
+			continue;
+		StringGrid4->Cells[1][(int)i + 1] = counts[i] >= 0 ?
+			IntToStr(counts[i]) : String("");
+		tableInsideCompany[nowIndexCompany]->Append(IntToStr(counts[i] >= 0 ?
+			counts[i] : 0LL));
 	}
+	tableInsideCompany[nowIndexCompany]->SaveToFile(ExtractFileDir(ParamStr(0)) +
+		"\\Categories\\" + Form1->companies[nowIndexCompany] +
+		"\\Options\\TableInsideCompany.txt");
 }
 // ---------------------------------------------------------------------------
 
@@ -10424,73 +7604,16 @@ void __fastcall TForm1::StringGrid4DblClick(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::N9Click(TObject *Sender) {
-	if (StringGrid4->Cells[0][StringGrid4->Row].Length() > 0) {
-		try {
-			TStringList *WhiteList = new TStringList;
-			char * path =
-				AnsiString(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-				Form1->companies[nowIndexCompany] + "\\Bases\\" +
-				StringGrid4->Cells[0][StringGrid4->Row] + ".txt").c_str();
-			int countBase = 0;
-			std::ifstream f(path, std::ios::in | std::ios::binary);
-			std::string s;
-			String S;
-			if (!f) {
-				Form1->Label42->Caption = CheckLang[92];
-			}
-			else {
-				while (getline(f, s)) {
-					countBase++;
-				};
-				Form1->ProgressBar1->Position = 0;
-			};
-			f.close();
-			float floatCountBase = countBase, indexBase = 0;
-			std::ifstream f1(path, std::ios::in | std::ios::binary);
-			if (!f1) {
-				Form1->Label42->Caption = CheckLang[92];
-			}
-			else {
-				Form1->Label42->Caption = CheckLang[101];
-				while (getline(f1, s)) {
-					if ((int)(indexBase / floatCountBase * 100) <
-						(int)((indexBase + 1) / floatCountBase * 100)) {
-						Form1->ProgressBar1->Position =
-							(int)((indexBase + 1) / floatCountBase * 100);
-					};
-					indexBase++;
-					S = String(s.data());
-					int find1 = S.Pos("\r");
-					while (find1 > 0) {
-						S.Delete(find1, 1);
-						find1 = S.Pos("\r");
-					};
-					find1 = S.Pos("\n");
-					while (find1 > 0) {
-						S.Delete(find1, 1);
-						find1 = S.Pos("\n");
-					};
-					WhiteList->Append(S);
-				};
-				f1.close();
-				Form1->Label42->Caption = CheckLang[107] + "...";
-				for (int i = 0; i < WhiteList->Count; i++) {
-					WhiteList->Exchange(i, myRand(WhiteList->Count));
-				};
-				Form1->Label42->Caption = CheckLang[98] + "...";
-				WhiteList->SaveToFile(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[nowIndexCompany] +
-					"\\Bases\\" + StringGrid4->Cells[0][StringGrid4->Row] +
-					".txt");
-				Form1->Label42->Caption = CheckLang[83];
-			};
-			delete WhiteList;
-
-		}
-		catch (System::Sysutils::Exception * ex) {
-			Form1->Label42->Caption = ex->Message;
-		}
-	};
+	if (nowIndexCompany < 0 || StringGrid4->Cells[0][StringGrid4->Row].IsEmpty())
+		return;
+	std::wstring base = ToWide(BasesDir(nowIndexCompany) +
+		StringGrid4->Cells[0][StringGrid4->Row] + ".txt");
+	basetools::Result r = RunBaseJob("Перемешивание...",
+		[base](basetools::Progress & p) {
+		return basetools::Shuffle(base, &p);
+	});
+	if (r.ok)
+		Label42->Caption = "Перемешано строк: " + Thousands(r.lines);
 }
 // ---------------------------------------------------------------------------
 
@@ -10544,26 +7667,17 @@ void __fastcall TForm1::SpeedButton59Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton65Click(TObject *Sender) {
-	if (Edit12->Text.Length() > 0) {
-		char * path = AnsiString(Edit12->Text).c_str();
-		int countStrings = 0;
-		std::ifstream f(path, std::ios::in | std::ios::binary);
-		std::string s;
-		String S;
-		if (!f) {
-			Label46->Caption = "";
-		}
-		else {
-			while (getline(f, s)) {
-				countStrings++;
-			};
-			Label46->Caption = IntToStr(countStrings) + " (" +
-				Form1->companies[nowIndexCompany] + ")";
-		};
-	}
-	else {
-		Label46->Caption = "";
-	}
+	Label46->Caption = "";
+	if (nowIndexCompany < 0 || Edit12->Text.Trim().IsEmpty())
+		return;
+	std::wstring base = ToWide(Edit12->Text.Trim());
+	basetools::Result r = RunBaseJob("Подсчёт строк...",
+		[base](basetools::Progress & p) {
+		return basetools::CountLines(base, &p);
+	});
+	if (r.ok)
+		Label46->Caption = Thousands(r.lines) + " (" +
+			companies[nowIndexCompany] + ")";
 }
 // ---------------------------------------------------------------------------
 
@@ -10607,560 +7721,11 @@ void __fastcall TForm1::IdMessage1InitializeISO
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit46Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "46", Edit46->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit47Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "47", Edit47->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit48Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "48", Edit48->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit49Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "49", Edit49->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit50Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "50", Edit50->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit51Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "51", Edit51->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit52Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "52", Edit52->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit53Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "53", Edit53->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit54Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "54", Edit54->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit55Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "55", Edit55->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::ComboBox19Select(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteInteger("ComboBox", "19", ComboBox19->ItemIndex);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::ComboBox20Select(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteInteger("ComboBox", "20", ComboBox20->ItemIndex);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton68Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		Form20->Caption = Form1->companies[nowIndexCompany];
-		Form20->indexCompany = nowIndexCompany;
-		Form20->Show();
-	};
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton69Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		TStringList *temp = new TStringList;
-		HeaderSettings tHeaderSettings;
-		ImageMacros img;
-		// Загружаем пользовательские макросы
-		TSearchRec Search;
-		tHeaderSettings.tUserMacrosCount = 0;
-		temp->Clear();
-		AnsiString Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-			Form1->companies[nowIndexCompany] + "\\Macros";
-		if (FindFirst(Path + "\\*", faDirectory, Search) == 0) {
-			do {
-				if (Search.Name == "." || Search.Name == "..")
-					continue;
-				tHeaderSettings.tUserMacrosIndex
-					[tHeaderSettings.tUserMacrosCount] = 0;
-				tHeaderSettings.tUserMacrosName
-					[tHeaderSettings.tUserMacrosCount] = Search.Name;
-				tHeaderSettings.tUserMacrosPath
-					[tHeaderSettings.tUserMacrosCount] =
-					ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-					Form1->companies[nowIndexCompany] + "\\Macros\\" +
-					Search.Name;
-				tHeaderSettings.tUserMacrosCount++;
-			}
-			while (FindNext(Search) == 0);
-			FindClose(Search);
-		};
-		// Имя получателя
-		if (Form1->CheckBox1->Checked == true) {
-			tHeaderSettings.tRandomFromName = true;
-			tHeaderSettings.tCountFromName = Form1->ComboBox1->Items->Count;
-			for (int z = 0; z < Form1->ComboBox1->Items->Count; z++) {
-				tHeaderSettings.tFromName[z] =
-					Form1->ComboBox1->Items->operator[](z);
-			};
-		}
-		else {
-			tHeaderSettings.tRandomFromName = false;
-			tHeaderSettings.tCountFromName = 1;
-			tHeaderSettings.tFromName[0] =
-				Form1->ComboBox1->Items->operator[]
-				(Form1->ComboBox1->ItemIndex);
-		};
-		// Адрес получателя
-
-		if (Form1->CheckBox2->Checked == true) {
-			tHeaderSettings.tRandomFromAddress = true;
-			tHeaderSettings.tCountFromAddress = Form1->ComboBox2->Items->Count;
-			for (int z = 0; z < Form1->ComboBox2->Items->Count; z++) {
-				tHeaderSettings.tFromAddress[z] =
-					Form1->ComboBox2->Items->operator[](z);
-			};
-		}
-		else {
-			tHeaderSettings.tRandomFromAddress = false;
-			tHeaderSettings.tCountFromAddress = 1;
-			tHeaderSettings.tFromAddress[0] =
-				Form1->ComboBox2->Items->operator[]
-				(Form1->ComboBox2->ItemIndex);
-		};
-		// Тема
-		if (Form1->CheckBox3->Checked == true) {
-			tHeaderSettings.tRandomSubject = true;
-			tHeaderSettings.tCountSubject = Form1->ComboBox3->Items->Count;
-			for (int z = 0; z < Form1->ComboBox3->Items->Count; z++) {
-				tHeaderSettings.tSubject[z] =
-					Form1->ComboBox3->Items->operator[](z);
-			};
-		}
-		else {
-			tHeaderSettings.tRandomSubject = false;
-			tHeaderSettings.tCountSubject = 1;
-			tHeaderSettings.tSubject[0] =
-				Form1->ComboBox3->Items->operator[]
-				(Form1->ComboBox3->ItemIndex);
-		};
-		// Boundary
-		tHeaderSettings.tBoundary = Form1->Edit11->Text;
-
-		try {
-			temp->LoadFromFile(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-				Form1->companies[nowIndexCompany] + "\\Options\\UsedFonts.txt");
-		}
-		catch (...) {
-			temp->Clear();
-		}
-		Graphics::TBitmap *bmp;
-		Graphics::TBitmap *bmp1;
-		TPicture *pic;
-		TJPEGImage *jpegi;
-		TMemoryStream *stream;
-		TMemoryStream *buffer;
-		String link;
-		TRect rect;
-		int widthImage, compress, moveX, moveY, widthCanvas, heightCanvas,
-			rezatNa;
-		double W, H;
-		try {
-			// Левый верхний угол картинки
-			moveX = StrToInt(Edit25->Text) +
-				rand() % (StrToInt(Edit26->Text) - StrToInt(Edit25->Text) + 1);
-			moveY = StrToInt(Edit27->Text) +
-				rand() % (StrToInt(Edit28->Text) - StrToInt(Edit27->Text) + 1);
-			rect.Left = moveX;
-			rect.Top = moveY;
-			// Правый нижний угол картинки
-			widthCanvas = StrToInt(Edit19->Text) +
-				rand() % (StrToInt(Edit20->Text) - StrToInt(Edit19->Text) + 1);
-			heightCanvas = StrToInt(Edit21->Text) +
-				rand() % (StrToInt(Edit22->Text) - StrToInt(Edit21->Text) + 1);
-			pic = new TPicture();
-			pic->LoadFromFile(Edit15->Text);
-			// TEXT
-			int countText = 0;
-			String ImageText[200];
-			for (int i = 0; i < CheckListBox8->Items->Count; i++) {
-				if (CheckListBox8->Checked[i] == true) {
-					ImageText[countText] = CheckListBox8->Items->operator[](i);
-					countText++;
-				};
-			};
-			for (int s = 0; s < countText; s++) {
-				Graphics::TBitmap *bmp3 = new Graphics::TBitmap;
-				bmp3->Assign(pic->Graphic);
-				int rr, gg, bb;
-				String text = ImageText[s];
-				int fromR, fromG, fromB, toR, toG, toB;
-				int styl;
-				int size, fromSize, toSize;
-				int align;
-				int X, Y;
-				String texts[200];
-				int countTexts = 0;
-				int findText = text.Pos("              ");
-				if (findText > 0) {
-					text.Delete(1, 29);
-					findText = text.Pos("_");
-					if (findText > 0)
-						fromR = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						fromG = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						fromB = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						toR = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						toG = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						toB = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						align = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						styl = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						fromSize = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						toSize = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						X = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_");
-					if (findText > 0)
-						Y = StrToInt(text.SubString(1, findText - 1));
-					text.Delete(1, findText);
-					findText = text.Pos("_;");
-					while (findText > 0) {
-						texts[countTexts] = text.SubString(1, findText - 1);
-						countTexts++;
-						text.Delete(1, findText + 1);
-						findText = text.Pos("_;");
-					};
-					if (fromR > toR)
-						fromR = toR;
-					if (fromG > toG)
-						fromR = toG;
-					if (fromB > toB)
-						fromR = toB;
-					rr = fromR + rand() % (toR - fromR + 1);
-					gg = fromG + rand() % (toG - fromG + 1);
-					bb = fromB + rand() % (toB - fromB + 1);
-					bmp3->Canvas->Font->Color = (TColor)RGB(rr, gg, bb);
-					// SetBkMode(pic->Bitmap->Canvas->Handle,OPAQUE);
-					bmp3->Canvas->Brush->Style = bsClear;
-					// SetTextAlign(bmp3->Canvas->Handle, TA_CENTER);  //рандомить
-					if (styl == 0)
-						styl = 2 + rand() % 3;
-					if (styl == 2)
-						bmp3->Canvas->Font->Style =
-							bmp3->Canvas->Font->Style << fsBold;
-					if (styl == 3)
-						bmp3->Canvas->Font->Style =
-							bmp3->Canvas->Font->Style << fsItalic;
-					if (styl == 4)
-						bmp3->Canvas->Font->Style =
-							bmp3->Canvas->Font->Style << fsUnderline;
-					int countFonts = temp->Count;
-					if (countFonts > 0)
-						bmp3->Canvas->Font->Name =
-							temp->operator[](rand() % countFonts);
-					if (fromSize > toSize)
-						fromSize = toSize;
-					bmp3->Canvas->Font->Size =
-						fromSize + rand() % (toSize - fromSize + 1);
-					int xx = X;
-					for (int littleText = 0; littleText < countTexts;
-					littleText++) {
-						X = xx;
-						ThreadData *td = new ThreadData;
-						String decMac[9];
-						for (int yy = 0; yy < 9; yy++) {
-							decMac[yy] = "DecodingBoundary";
-						}
-						texts[littleText] =
-							DecodingMacros(texts[littleText], "DecodingMessage",
-							"DecodingFromName", "DecodingFromAddress",
-							"DecodingSubject", "DecodingEncoding", decMac,
-							"socks->Host", "recipient", td);
-						delete td;
-						if (align == 0)
-							align = 1 + rand() % 3;
-						if (align == 1)
-							X += (bmp3->Width - X) / 2 - bmp3->Canvas->TextWidth
-								(texts[littleText]) / 2;
-						if (align == 2)
-							X = bmp3->Width - bmp3->Canvas->TextWidth
-								(texts[littleText]) - X;
-						bmp3->Canvas->TextOutA(X, Y, texts[littleText]);
-						Y += bmp3->Canvas->TextHeight(texts[littleText]) + 10;
-					};
-					pic->Assign(bmp3);
-					Form21->Image1->Picture->Assign(pic);
-					Form21->Show();
-				};
-			};
-		}
-		catch (System::Sysutils::Exception * ex) {
-			ShowMessage("Ошибка " + ex->Message);
-		}
-		catch (...) {
-			ShowMessage("Ошибка");
-		}
-		delete temp;
-	};
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton70Click(TObject *Sender) {
-	String param = "Текст " + IntToStr(CheckListBox8->Items->Count + 1) +
-		"                              ";
-	param += Edit46->Text + "_";
-	param += Edit47->Text + "_";
-	param += Edit48->Text + "_";
-	param += Edit49->Text + "_";
-	param += Edit50->Text + "_";
-	param += Edit51->Text + "_";
-	param += IntToStr(ComboBox19->ItemIndex) + "_";
-	param += IntToStr(ComboBox20->ItemIndex) + "_";
-	param += Edit52->Text + "_";
-	param += Edit53->Text + "_";
-	param += Edit54->Text + "_";
-	param += Edit55->Text + "_";
-	for (int i = 0; i < RichEdit6->Lines->Count; i++) {
-		param += RichEdit6->Lines->operator[](i) + "_;";
-	};
-	CheckListBox8->Items->Append(param);
-	CheckListBox8->Items->SaveToFile(ExtractFileDir(ParamStr(0)) +
-		"\\Categories\\" + Form1->companies[nowIndexCompany] +
-		"\\Options\\TextParams.txt");
-	CheckListBox8->Selected[CheckListBox8->Items->Count - 1] = true;
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::CheckListBox8Click(TObject *Sender) {
-	if (CheckListBox8->ItemIndex >= 0) {
-		try {
-			String params = CheckListBox8->Items->operator[]
-				(CheckListBox8->ItemIndex);
-			int find = params.Pos("          ");
-			if (find > 0) {
-				params.Delete(1, find + 29);
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit46->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit47->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit48->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit49->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit50->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit51->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					ComboBox19->ItemIndex =
-						StrToInt(params.SubString(1, find - 1));
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					ComboBox20->ItemIndex =
-						StrToInt(params.SubString(1, find - 1));
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit52->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit53->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit54->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				find = params.Pos("_");
-				if (find > 0) {
-					Edit55->Text = params.SubString(1, find - 1);
-					params.Delete(1, find);
-				};
-				RichEdit6->Clear();
-				find = params.Pos("_;");
-				while (find > 0) {
-					RichEdit6->Lines->Append(params.SubString(1, find - 1));
-					params.Delete(1, find + 1);
-					find = params.Pos("_;");
-				};
-			};
-		}
-		catch (System::Sysutils::Exception * ex) {
-			ShowMessage(ex->Message);
-		}
-		catch (...) {
-			ShowMessage("Неизвестная ошибка");
-		}
-	};
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton71Click(TObject *Sender) {
-	if (CheckListBox8->ItemIndex >= 0) {
-		if (MessageDlg("Вы действительно хотите удалить настройку ?",
-			mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
-			TStringList *temp = new TStringList;
-			try {
-				temp->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[nowIndexCompany] +
-					"\\Options\\TextParams.txt");
-			}
-			catch (...) {
-				//
-			}
-			if (temp->Count == CheckListBox8->Items->Count) {
-				temp->Delete(CheckListBox8->ItemIndex);
-				String rec;
-				int find1, find2, number = 0;
-				for (int i = CheckListBox8->ItemIndex; i < temp->Count; i++) {
-					rec = temp->operator[](i);
-					find1 = rec.Pos(" ");
-					if (find1 > 0) {
-						find2 = rec.SubString(find1 + 1, rec.Length() - find1)
-							.Pos(" ");
-						if (find2 > 0) {
-							number =
-								StrToInt(rec.SubString(find1 + 1, find2 - 1));
-							rec.Delete(find1 + 1, find2 - 1);
-							rec.Insert(IntToStr(number - 1), find1 + 1);
-							temp->Strings[i] = rec;
-						};
-					};
-				};
-				temp->SaveToFile(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[nowIndexCompany] +
-					"\\Options\\TextParams.txt");
-				CheckListBox8->Items->Assign(temp);
-				for (int i = 0; i < CheckListBox8->Items->Count; i++) {
-					CheckListBox8->Selected[i] = false;
-				};
-			}
-			else {
-				ShowMessage(
-					"Количество записей не совпадает. Перезапустите программу.");
-			}
-			delete temp;
-		};
-	};
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::CheckListBox8ClickCheck(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		String clb8 = "";
-		for (int i = 0; i < CheckListBox8->Items->Count; i++) {
-			if (CheckListBox8->Checked[i] == true) {
-				clb8 += IntToStr(i) + "_";
-			};
-		};
-		Ini->WriteString("CheckListBox", "8", clb8);
-	};
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton72Click(TObject *Sender) {
-	if (CheckListBox8->ItemIndex >= 0) {
-		String param = "Текст " + IntToStr(CheckListBox8->ItemIndex + 1) +
-			"                              ";
-		param += Edit46->Text + "_";
-		param += Edit47->Text + "_";
-		param += Edit48->Text + "_";
-		param += Edit49->Text + "_";
-		param += Edit50->Text + "_";
-		param += Edit51->Text + "_";
-		param += IntToStr(ComboBox19->ItemIndex) + "_";
-		param += IntToStr(ComboBox20->ItemIndex) + "_";
-		param += Edit52->Text + "_";
-		param += Edit53->Text + "_";
-		param += Edit54->Text + "_";
-		param += Edit55->Text + "_";
-		for (int i = 0; i < RichEdit6->Lines->Count; i++) {
-			param += RichEdit6->Lines->operator[](i) + "_;";
-		};
-		CheckListBox8->Items->Strings[CheckListBox8->ItemIndex] = param;
-		CheckListBox8->Items->SaveToFile(ExtractFileDir(ParamStr(0)) +
-			"\\Categories\\" + Form1->companies[nowIndexCompany] +
-			"\\Options\\TextParams.txt");
-		// CheckListBox8->Selected[CheckListBox8->Items->Count - 1] = true;
-	};
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::CheckBox24Click(TObject *Sender) {
 	if (nowIndexCompany >= 0)
@@ -11173,111 +7738,287 @@ void __fastcall TForm1::SpeedButton74Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-String GetDKIM(String domain) {
-	String ret = "";
-	String Text;
-	TStringList * temp = new TStringList;
-	Text = "http://dkimcore.org/c/keys";
-	String postD = "";
-	postD += "domain=";
-	postD += EncodeURL(domain);
-	THTTPSend *http = new THTTPSend;
-	http->Clear();
-	http->Document->Clear();
-	http->MimeType = "application/x-www-form-urlencoded";
-	temp->Text = postD;
-	temp->SaveToStream(http->Document);
-	http->Document->Size = postD.Length();
-	http->Document->Position = 0;
-	http->HTTPMethod("POST", Text);
-	for (int i = 0; i < http->Headers->Count; i++) {
-		if (http->Headers->operator[](i).SubString(1,
-			8).Compare("Location") == 0) {
-			Text = http->Headers->operator[](i);
-			int find = Text.Pos("http");
-			if (find > 0) {
-				Text.Delete(1, find - 1);
-				http->Clear();
-				http->Document->Clear();
-				http->MimeType = "application/x-www-form-urlencoded";
-				temp->Text = postD;
-				temp->SaveToStream(http->Document);
-				http->Document->Size = postD.Length();
-				http->Document->Position = 0;
-				http->HTTPMethod("GET", Text);
-			}
-			else {
-				ShowMessage("Не удалось получить dkim ключи");
-			}
-			break;
-		}
-		else {
-			if (i + 1 == http->Headers->Count)
-				ShowMessage("Не удалось получить dkim ключи");
-		}
-	}
-	http->Document->Position = 0;
-	temp->LoadFromStream(http->Document);
-	ret = temp->Text;
-	delete temp;
-	return ret;
+// ---- DKIM / DMARC tab --------------------------------------------------------
+
+dkim::DmarcOptions DmarcFromUi() {
+	dkim::DmarcOptions options;
+	const char *policies[] = {"none", "quarantine", "reject"};
+	int index = Form1->DmarcPolicy->ItemIndex;
+	options.policy = policies[index >= 0 && index < 3 ? index : 0];
+	options.rua = AnsiString(Form1->DmarcRua->Text.Trim()).c_str();
+	options.percent = StrToIntDef(Form1->DmarcPct->Text.Trim(), 100);
+	if (options.percent < 1 || options.percent > 100)
+		options.percent = 100;
+	options.strictDkim = Form1->DmarcStrict->Checked;
+	options.strictSpf = Form1->DmarcStrict->Checked;
+	return options;
 }
 
-String EasyPublicKey(String t) {
-	String text = t;
-	int find = text.Pos(" ");
-	while (find > 0) {
-		text.Delete(find, 1);
-		find = text.Pos(" ");
+void TForm1::LoadDmarcOptions() {
+	dkimUiLoading = true;
+	DmarcPolicy->ItemIndex = ini->ReadInteger("DMARC", "Policy", 0);
+	DmarcRua->Text = ini->ReadString("DMARC", "Rua", "");
+	DmarcPct->Text = ini->ReadString("DMARC", "Pct", "100");
+	DmarcStrict->Checked = ini->ReadBool("DMARC", "Strict", false);
+	int bits = DkimBits->Items->IndexOf(ini->ReadString("DKIM", "Bits", "2048"));
+	DkimBits->ItemIndex = bits >= 0 ? bits : 1;
+	dkimUiLoading = false;
+}
+
+void TForm1::SaveDmarcOptions() {
+	ini->WriteInteger("DMARC", "Policy", DmarcPolicy->ItemIndex);
+	ini->WriteString("DMARC", "Rua", DmarcRua->Text.Trim());
+	ini->WriteString("DMARC", "Pct", DmarcPct->Text.Trim());
+	ini->WriteBool("DMARC", "Strict", DmarcStrict->Checked);
+}
+
+void TForm1::RefreshDkimKeyList(const String &select) {
+	DkimKeyList->Items->Clear();
+	TSearchRec search;
+	if (FindFirst(DkimFolder() + "\\*.txt", faAnyFile, search) == 0) {
+		do {
+			DkimKeyList->Items->Append(ChangeFileExt(search.Name, ""));
+		}
+		while (FindNext(search) == 0);
+		FindClose(search);
 	}
-	find = text.Pos("\"");
-	while (find > 0) {
-		text.Delete(find, 1);
-		find = text.Pos("\"");
+	DkimKeyList->ItemIndex = DkimKeyList->Items->IndexOf(select);
+}
+
+void TForm1::UpdateDkimRecords() {
+	if (dkimUiLoading || !ini)
+		return;
+	String domain = Edit59->Text.Trim().LowerCase();
+	String selector = Edit35->Text.Trim();
+	String shownDomain = domain.IsEmpty() ? String("<домен>") : domain;
+	String shownSelector = selector.IsEmpty() ? String("<селектор>") : selector;
+	TStringList *out = new TStringList;
+	AnsiString pem = RichEdit8->Text.Trim();
+	dkim::Key key;
+	std::string error;
+	if (pem.Length() == 0)
+		out->Append("Ключа нет: нажмите \"Создать ключ\" или вставьте свой закрытый ключ (PEM).");
+	else if (!key.LoadPem(pem.c_str(), error))
+		out->Append("Ключ не распознан: " + String(error.c_str()));
+	else {
+		String host = shownSelector + "._domainkey." + shownDomain;
+		std::string value = dkim::DkimTxtValue(key.PublicKeyBase64());
+		out->Append("DKIM, TXT-запись (ключ RSA " + IntToStr(key.Bits()) + " бит):");
+		out->Append("  Имя:      " + host);
+		out->Append("  Значение: " + String(value.c_str()));
+		out->Append("  BIND:     " + host + ". IN TXT ( " +
+			String(dkim::QuoteTxt(value).c_str()) + " )");
 	}
-	find = text.Pos("\r");
-	while (find > 0) {
-		text.Delete(find, 1);
-		find = text.Pos("\r");
+	out->Append("");
+	dkim::DmarcOptions dmarc = DmarcFromUi();
+	out->Append("DMARC, TXT-запись:");
+	out->Append("  Имя:      _dmarc." + shownDomain);
+	out->Append("  Значение: " + String(dkim::DmarcTxtValue(dmarc).c_str()));
+	if (dmarc.rua.empty())
+		out->Append("  Совет: укажите адрес для отчётов (rua), например dmarc@" +
+		shownDomain);
+	if (dmarc.policy == "none")
+		out->Append("  p=none только собирает отчёты. Когда отчёты чистые, переходите на quarantine, затем на reject.");
+	DkimDnsMemo->Lines->Text = out->Text;
+	delete out;
+}
+
+void __fastcall TForm1::DkimFieldsChange(TObject *Sender) {
+	UpdateDkimRecords();
+}
+
+void __fastcall TForm1::DmarcChange(TObject *Sender) {
+	if (dkimUiLoading || !ini)
+		return;
+	SaveDmarcOptions();
+	UpdateDkimRecords();
+}
+
+void __fastcall TForm1::DkimKeyListSelect(TObject *Sender) {
+	if (DkimKeyList->ItemIndex < 0)
+		return;
+	String domain = DkimKeyList->Items->Strings[DkimKeyList->ItemIndex];
+	String pem, selector;
+	if (!ReadDkimFile(DkimFolder() + "\\" + domain + ".txt", pem, selector)) {
+		ShowMessage("Не удалось прочитать ключ " + domain);
+		return;
 	}
-	find = text.Pos("\n");
-	while (find > 0) {
-		text.Delete(find, 1);
-		find = text.Pos("\n");
-	}
-	return text;
+	dkimUiLoading = true;
+	Edit59->Text = domain;
+	Edit35->Text = selector;
+	RichEdit8->Text = pem;
+	dkimUiLoading = false;
+	UpdateDkimRecords();
 }
 
 void __fastcall TForm1::SpeedButton75Click(TObject *Sender) {
-	String getDKIM = GetDKIM(Edit59->Text);
-	// String getDKIM = GetDKIM(ComboBox7->Text);
-	TStringList *temp = new TStringList;
-	// temp->SaveToFile("key.txt");
-	String privateKey, publicKey;
-	int find1, find2;
-	find1 = getDKIM.Pos("-----BEGIN RSA PRIVATE KEY-----");
-	find2 = getDKIM.Pos("-----END RSA PRIVATE KEY-----");
-	privateKey = getDKIM.SubString(find1, find2 - find1 + 29);
-	String str1, str2;
-	str1 = "This is the public key in a format for use in a bind 9 zone file";
-	str2 = "Download bind format key";
-	find1 = getDKIM.Pos(str1);
-	find2 = getDKIM.Pos(str2);
-	publicKey = getDKIM.SubString(find1 + str1.Length() + 11,
-		find2 - (find1 + str1.Length() + 11) - 31);
-	RichEdit8->Text = privateKey;
-	publicKey = EasyPublicKey(publicKey);
-	find1 = publicKey.Pos("._domainkey.");
-	String selector = publicKey.SubString(1, find1 - 1);
-	find1 = publicKey.Pos("(");
-	while (find1 > 0) {
-		publicKey.Delete(1, find1);
-		find1 = publicKey.Pos("(");
+	String domain = Edit59->Text.Trim().LowerCase();
+	if (domain.Pos(".") == 0) {
+		ShowMessage("Укажите домен отправителя, например example.com");
+		return;
 	}
-	find1 = publicKey.Pos(")");
-	String intxt = publicKey.SubString(1, find1 - 1);
-	Edit34->Text = intxt;
-	Edit35->Text = selector;
+	if (RichEdit8->Text.Trim().Length() > 0 &&
+		MessageDlg("Заменить текущий ключ новым?", mtConfirmation,
+		TMsgDlgButtons() << mbYes << mbNo, 0) != mrYes)
+		return;
+	int bits = StrToIntDef(DkimBits->Text, 2048);
+	ini->WriteString("DKIM", "Bits", IntToStr(bits));
+	dkim::Key key;
+	std::string error;
+	Screen->Cursor = crHourGlass;
+	bool ok = key.Generate(bits, error);
+	Screen->Cursor = crDefault;
+	if (!ok) {
+		ShowMessage("Не удалось создать ключ: " + String(error.c_str()));
+		return;
+	}
+	dkimUiLoading = true;
+	Edit59->Text = domain;
+	if (Edit35->Text.Trim().IsEmpty())
+		Edit35->Text = "rdm" + FormatDateTime("yyyymm", Now());
+	RichEdit8->Text = key.PrivatePem().c_str();
+	dkimUiLoading = false;
+	UpdateDkimRecords();
+	DkimDnsMemo->Lines->Insert(0, "Новый ключ создан. Нажмите \"Сохранить\" и добавьте записи ниже в DNS домена.");
+	DkimDnsMemo->Lines->Insert(1, "");
+}
+
+void __fastcall TForm1::SpeedButton76Click(TObject *Sender) {
+	String domain = Edit59->Text.Trim().LowerCase();
+	String selector = Edit35->Text.Trim();
+	if (domain.Pos(".") == 0) {
+		ShowMessage("Укажите домен отправителя, например example.com");
+		return;
+	}
+	for (int i = 1; i <= selector.Length(); i++) {
+		WideChar c = selector[i];
+		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) {
+			selector = "";
+			break;
+		}
+	}
+	if (selector.IsEmpty()) {
+		ShowMessage("Селектор: латинские буквы, цифры, '-', '_' или '.', например rdm1");
+		return;
+	}
+	dkim::Key key;
+	std::string error;
+	if (!key.LoadPem(AnsiString(RichEdit8->Text.Trim()).c_str(), error)) {
+		ShowMessage("Ключ не распознан: " + String(error.c_str()));
+		return;
+	}
+	if (!DirectoryExists(DkimFolder()))
+		CreateDir(DkimFolder());
+	TStringList *file = new TStringList;
+	try {
+		file->Text = key.PrivatePem().c_str();
+		file->Append("selector=" + selector);
+		file->SaveToFile(DkimFolder() + "\\" + domain + ".txt");
+	}
+	catch (Exception &e) {
+		ShowMessage("Не удалось сохранить ключ: " + e.Message);
+	}
+	delete file;
+	RefreshDkimKeyList(domain);
+	UpdateDkimRecords();
+	DkimDnsMemo->Lines->Insert(0, "Ключ сохранён: PrivateKey\\" + domain + ".txt");
+	DkimDnsMemo->Lines->Insert(1, "");
+}
+
+void __fastcall TForm1::DkimDeleteBtnClick(TObject *Sender) {
+	if (DkimKeyList->ItemIndex < 0)
+		return;
+	String domain = DkimKeyList->Items->Strings[DkimKeyList->ItemIndex];
+	if (MessageDlg("Удалить ключ DKIM для домена " + domain + "?",
+		mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) != mrYes)
+		return;
+	DeleteFile(DkimFolder() + "\\" + domain + ".txt");
+	dkimUiLoading = true;
+	Edit59->Text = "";
+	Edit35->Text = "";
+	RichEdit8->Text = "";
+	dkimUiLoading = false;
+	RefreshDkimKeyList("");
+	UpdateDkimRecords();
+}
+
+void __fastcall TForm1::DkimCheckBtnClick(TObject *Sender) {
+	String domain = Edit59->Text.Trim().LowerCase();
+	String selector = Edit35->Text.Trim();
+	TStringList *log = new TStringList;
+	Screen->Cursor = crHourGlass;
+	dkim::Key key;
+	std::string error, publicKey;
+	if (!key.LoadPem(AnsiString(RichEdit8->Text.Trim()).c_str(), error))
+		log->Append("Ключ:  ошибка, " + String(error.c_str()));
+	else {
+		publicKey = key.PublicKeyBase64();
+		log->Append("Ключ:  RSA " + IntToStr(key.Bits()) + " бит, прочитан");
+		std::string message = dkim::NormalizeCrlf(std::string(AnsiString(
+			"From: RDM <test@" + domain + ">\nTo: test@example.com\n"
+			"Subject: RDM DKIM test\nDate: " +
+			FormatDateTime("ddd, dd mmm yyyy hh:nn:ss", Now()) +
+			"\nMessage-ID: <dkim-test@" + domain +
+			">\nMIME-Version: 1.0\nContent-Type: text/plain\n\nDKIM test\n").c_str()));
+		dkim::SignOptions options;
+		options.domain = AnsiString(domain).c_str();
+		options.selector = AnsiString(selector).c_str();
+		std::string header;
+		if (!dkim::Sign(key, options, message, header, error))
+			log->Append("Подпись: ошибка, " + String(error.c_str()));
+		else if (!dkim::Verify(key, header + message, error))
+			log->Append("Подпись: не проходит проверку, " + String(error.c_str()));
+		else
+			log->Append("Подпись: тестовое письмо подписано и проверено (rsa-sha256, relaxed/relaxed)");
+	}
+	if (domain.Pos(".") == 0 || selector.IsEmpty())
+		log->Append("DNS:   укажите домен и селектор");
+	else {
+		std::vector<std::string> records;
+		String host = selector + "._domainkey." + domain;
+		if (!dkim::LookupTxt(AnsiString(host).c_str(), records, error))
+			log->Append("DNS DKIM:  " + host + " не найдена (" +
+			String(error.c_str()) + ")");
+		else {
+			std::string p;
+			for (size_t i = 0; i < records.size(); i++)
+				if (!dkim::TxtTag(records[i], "p").empty())
+					p = dkim::TxtTag(records[i], "p");
+			std::string compact;
+			for (size_t i = 0; i < p.size(); i++)
+				if (p[i] != ' ' && p[i] != '\t')
+					compact += p[i];
+			if (compact.empty())
+				log->Append("DNS DKIM:  запись есть, но без p=");
+			else if (!publicKey.empty() && compact == publicKey)
+				log->Append("DNS DKIM:  запись найдена, ключ совпадает");
+			else
+				log->Append("DNS DKIM:  запись найдена, но ключ в DNS другой");
+		}
+		String dmarcHost = "_dmarc." + domain;
+		String dmarcValue;
+		if (dkim::LookupTxt(AnsiString(dmarcHost).c_str(), records, error))
+			for (size_t i = 0; i < records.size(); i++)
+				if (records[i].compare(0, 8, "v=DMARC1") == 0)
+					dmarcValue = records[i].c_str();
+		log->Append(dmarcValue.IsEmpty() ? String("DNS DMARC: " + dmarcHost +
+			" не найдена") : String("DNS DMARC: " + dmarcValue));
+		String spf;
+		if (dkim::LookupTxt(AnsiString(domain).c_str(), records, error))
+			for (size_t i = 0; i < records.size(); i++)
+				if (records[i].compare(0, 6, "v=spf1") == 0)
+					spf = records[i].c_str();
+		log->Append(spf.IsEmpty() ? String("DNS SPF:   не найдена (для DMARC нужна SPF или DKIM)") :
+			String("DNS SPF:   " + spf));
+	}
+	Screen->Cursor = crDefault;
+	UpdateDkimRecords();
+	DkimDnsMemo->Lines->Insert(0, "");
+	for (int i = log->Count - 1; i >= 0; i--)
+		DkimDnsMemo->Lines->Insert(0, log->Strings[i]);
+	DkimDnsMemo->Lines->Insert(0, "Проверка " + FormatDateTime("hh:nn:ss", Now()) + ":");
+	delete log;
 }
 // ---------------------------------------------------------------------------
 
@@ -11416,26 +8157,6 @@ void __fastcall TForm1::CheckBox21Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::SpeedButton76Click(TObject *Sender) {
-	String r8, r9;
-	r8 = RichEdit8->Text;
-	String tempString;
-	String domainName, selectorName;
-	if (DirectoryExists(ExtractFileDir(ParamStr(0)) + "\\PrivateKey") == false)
-	{
-		CreateDir(ExtractFileDir(ParamStr(0)) + "\\PrivateKey");
-	};
-	int find;
-	selectorName = Edit35->Text;
-	domainName = Edit59->Text;
-	TStringList *temp = new TStringList;
-	temp->Text = r8;
-	temp->Append("selector=" + selectorName);
-	temp->SaveToFile(ExtractFileDir(ParamStr(0)) + "\\PrivateKey\\" +
-		Edit59->Text + ".txt");
-	delete temp;
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::N10Click(TObject *Sender) {
 	int row = StringGrid3->Row;
@@ -11476,259 +8197,27 @@ void __fastcall TForm1::StringGrid3DrawCell(TObject *Sender, int ACol, int ARow,
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton84Click(TObject *Sender) {
-	TStringList *fullbase = new TStringList;
-	TStringList *sended = new TStringList;
-	bool good = true;
-	int countBase = 0;
-	try {
-		try {
-			sended->LoadFromFile(ExtractFileDir(ParamStr(0)) +
-				"\\Categories\\" + Form1->companies[nowIndexCompany] +
-				"\\SaveSended.txt");
-		}
-		catch (...) {
-			good = false;
-			ShowMessage("Не удалось базу отправленных ящиков");
-		}
-		if (good == true) {
-			int skip = 0;
-			try {
-				fullbase->LoadFromFile(Form1->Edit12->Text);
-			}
-			catch (...) {
-				good = false;
-				ShowMessage("Не удалось базу адресатов");
-			}
-			if (good == true) {
-				sended->Sorted = true;
-				int findSended;
-				for (int p = 0; p < fullbase->Count; p++) {
-					if (sended->Find(fullbase->operator[](p),
-						findSended) == true) {
-						fullbase->Delete(p);
-						p--;
-					};
-				};
-				/* if (Form1->Ini->ReadBool("Form22", "CheckBox1", false) == true)
-				 {
-				 int rejim = 0;
-				 if (Form1->Ini->ReadBool("Form22", "RadioButton1",
-				 false) == true)
-				 rejim = 1;
-				 if (Form1->Ini->ReadBool("Form22", "RadioButton2",
-				 false) == true)
-				 rejim = 2;
-				 if (Form1->Ini->ReadBool("Form22", "RadioButton3",
-				 true) == true)
-				 rejim = 3;
-				 if (rejim > 2) {
-				 String testUser = ComboBox4->Items->operator[]
-				 (ComboBox4->ItemIndex);
-				 try {
-				 int n = StrToInt(Form1->Ini->ReadString("Form22",
-				 "Edit1", "0"));
-				 if (n > 0) {
-				 int inc = 0;
-				 for (int l = 0; l < fullbase->Count; l++) {
-				 if (inc >= n) {
-				 fullbase->Insert(l, testUser);
-				 inc = -1;
-				 };
-				 inc++;
-				 };
-				 };
-				 }
-				 catch(System::Sysutils::Exception * ex) {
-				 ShowMessage("Ошибка: " + ex->Message);
-				 good = false;
-				 }
-				 catch(...) {
-				 ShowMessage("Ошибка");
-				 good = false;
-				 }
-
-				 };
-				 if (rejim == 2) {
-				 String testUser;
-				 try {
-				 int n = StrToInt(Form1->Ini->ReadString("Form22",
-				 "Edit1", "0"));
-				 if (n > 0) {
-				 int inc = 0;
-				 for (int l = 0; l < fullbase->Count; l++) {
-				 if (inc >= n) {
-				 testUser = ComboBox4->Items->operator[]
-				 (rand() % ComboBox4->Items->Count);
-				 fullbase->Insert(l, testUser);
-				 inc = -1;
-				 };
-				 inc++;
-				 };
-				 };
-				 }
-				 catch(System::Sysutils::Exception * ex) {
-				 ShowMessage("Ошибка: " + ex->Message);
-				 good = false;
-				 }
-				 catch(...) {
-				 ShowMessage("Ошибка");
-				 good = false;
-				 }
-				 };
-				 if (rejim == 1) {
-				 String testUser;
-				 try {
-				 int n = StrToInt(Form1->Ini->ReadString("Form22",
-				 "Edit1", "0"));
-				 if (n > 0) {
-				 int index = 0;
-				 int inc = 0;
-				 for (int l = 0; l < fullbase->Count; l++) {
-				 if (inc >= n) {
-				 testUser = ComboBox4->Items->operator[]
-				 (index);
-				 index++;
-				 if (index >= ComboBox4->Items->Count)
-				 index = 0;
-				 fullbase->Insert(l, testUser);
-				 inc = -1;
-				 };
-				 inc++;
-				 };
-				 };
-				 }
-				 catch(System::Sysutils::Exception * ex) {
-				 ShowMessage("Ошибка: " + ex->Message);
-				 good = false;
-				 }
-				 catch(...) {
-				 ShowMessage("Ошибка");
-				 good = false;
-				 }
-				 };
-				 }; */
-				countBase = fullbase->Count;
-				if (countBase > 1000000)
-					countBase = 1000000;
-			};
-		};
+	if (nowIndexCompany < 0 || Edit12->Text.Trim().IsEmpty())
+		return;
+	std::wstring base = ToWide(Edit12->Text.Trim());
+	std::wstring sent = ToWide(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		companies[nowIndexCompany] + "\\SaveSended.txt");
+	basetools::Result r = RunBaseJob("Подсчёт оставшихся...",
+		[base, sent](basetools::Progress & p) {
+		return basetools::CountRemaining(base, sent, &p);
+	});
+	if (r.ok) {
+		Label80->Caption = IntToStr(r.lines);
+		Label42->Caption = "Осталось " + Thousands(r.lines) + ", уже отправлено " +
+			Thousands(r.removed);
 	}
-	catch (...) {
-		ShowMessage("Не удалось посчитать");
-	}
-
-	if (good == true) {
-		Label80->Caption = IntToStr(countBase);
-	}
+	else
+		ShowMessage(BaseError(r));
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::OpenPreGifCanClose(TObject *Sender, bool &CanClose) {
-	Edit65->Text = OpenPreGif->FileName;
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::SpeedButton82Click(TObject *Sender) {
-	OpenPreGif->Execute();
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit65Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "65", Edit65->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::SpeedButton85Click(TObject *Sender) {
-	TGIFImage *gif = new TGIFImage;
-	TJPEGImage *jpeg1 = new TJPEGImage();
-	TJPEGImage *jpeg2 = new TJPEGImage();
-	TJPEGImage *jpeg3 = new TJPEGImage();
-	Graphics::TBitmap *bmp = new Graphics::TBitmap;
-	TMemoryStream *memory = new TMemoryStream();
-	TRect rect;
-	TPicture *pic = new TPicture();
-	int ww, hh;
-	int w, h;
-	pic->LoadFromFile(Edit65->Text);
-	ww = pic->Width;
-	hh = pic->Height;
-	w = (float)(StrToInt(Edit68->Text) + rand() % (StrToInt(Edit69->Text) -
-		StrToInt(Edit68->Text) + 1)) / 100 * ww;
-	h = (float)w / (float)ww * (float)hh;
-	rect.Left = 0;
-	rect.Top = 0;
-	rect.Right = w;
-	rect.Bottom = h;
-	bmp->Width = w;
-	bmp->Height = h;
-	bmp->Canvas->Lock();
-	bmp->Canvas->StretchDraw(rect, pic->Graphic);
-	bmp->Canvas->Unlock();
-	jpeg1->CompressionQuality = StrToInt(Edit70->Text) +
-		rand() % (StrToInt(Edit71->Text) - StrToInt(Edit70->Text) + 1);
-	jpeg1->Assign(bmp);
-	jpeg1->Compress();
-	jpeg1->SaveToStream(memory);
-	memory->Position = 0;
-	jpeg3->LoadFromStream(memory);
-	rect.Left = 0;
-	rect.Top = 0;
-	rect.Right = jpeg1->Width - 1;
-	rect.Bottom = jpeg1->Height - 1;
-	bmp->SetSize(jpeg1->Width, jpeg1->Height);
-	bmp->Canvas->Brush->Color =
-		TColor(RGB(rand() % 256, rand() % 256, rand() % 256));
-	bmp->Canvas->FillRect(rect);
-	for (int i = 0; i < 20; i++) {
-		rect.Left = rand() % jpeg1->Width;
-		rect.Top = rand() % jpeg1->Height;
-		rect.Right = rect.Left + rand() % (jpeg1->Width - rect.Left);
-		rect.Bottom = rect.Top + rand() % (jpeg1->Height - rect.Top);
-		bmp->Canvas->Brush->Color =
-			TColor(RGB(rand() % 256, rand() % 256, rand() % 256));
-		bmp->Canvas->FillRect(rect);
-	}
-	jpeg2->Assign(bmp);
-	gif->Add(jpeg2);
-	gif->Add(jpeg2);
-	gif->Add(jpeg2);
-	gif->Add(jpeg2);
-	gif->Add(jpeg2);
-	gif->Add(jpeg3);
-	gif->SaveToFile("GIF.gif");
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit67Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "67", Edit67->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit68Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "68", Edit68->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit69Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "69", Edit69->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit70Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "70", Edit70->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit71Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "71", Edit71->Text);
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::Edit6Change(TObject *Sender) {
 	if (nowIndexCompany >= 0)
@@ -11823,96 +8312,7 @@ void __fastcall TForm1::ComboBox5Select(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::Edit9Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "9", Edit9->Text);
-}
-// ---------------------------------------------------------------------------
 
-void __fastcall TForm1::RadioButton5Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		if (RadioButton5->Checked == true) {
-			Ini->WriteBool("RadioButton", "5", true);
-			RadioButton6->Checked = false;
-		}
-		else {
-			Ini->WriteBool("RadioButton", "5", false);
-			RadioButton6->Checked = true;
-		}
-	}
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::RadioButton6Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		if (RadioButton6->Checked == true) {
-			Ini->WriteBool("RadioButton", "5", false);
-			RadioButton5->Checked = false;
-		}
-		else {
-			Ini->WriteBool("RadioButton", "5", true);
-			RadioButton5->Checked = true;
-		}
-	}
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit10Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "10", Edit10->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::RadioButton7Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		if (RadioButton7->Checked == true) {
-			Ini->WriteBool("RadioButton", "7", true);
-			RadioButton8->Checked = false;
-		}
-		else {
-			Ini->WriteBool("RadioButton", "7", false);
-			RadioButton8->Checked = true;
-		}
-	}
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::RadioButton8Click(TObject *Sender) {
-	if (nowIndexCompany >= 0) {
-		if (RadioButton8->Checked == true) {
-			Ini->WriteBool("RadioButton", "7", false);
-			RadioButton7->Checked = false;
-		}
-		else {
-			Ini->WriteBool("RadioButton", "7", true);
-			RadioButton7->Checked = true;
-		}
-	}
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::ComboBox6Select(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteInteger("ComboBox", "6", ComboBox6->ItemIndex);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit13Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "13", Edit13->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit14Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "14", Edit14->Text);
-}
-// ---------------------------------------------------------------------------
-
-void __fastcall TForm1::Edit40Change(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteString("Edit", "40", Edit40->Text);
-}
 
 // ---------------------------------------------------------------------------
 
@@ -11979,10 +8379,6 @@ void __fastcall TForm1::SpeedButton35Click(TObject *Sender) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-void __fastcall TForm1::CheckBox4Click(TObject *Sender) {
-	ini->WriteBool("CheckBox", "4", CheckBox4->Checked);
-}
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::StringGrid3MouseUp(TObject *Sender, TMouseButton Button,

@@ -1,6 +1,6 @@
 @echo off
 rem ===========================================================================
-rem  Build RDM (RUSdot Mailer) from the command line.
+rem  Build RDM from the command line.
 rem
 rem  Usage:  build.cmd [Release^|Debug] [Build^|Rebuild^|Clean]
 rem          build.cmd                -> Release, Build

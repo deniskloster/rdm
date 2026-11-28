@@ -59,7 +59,7 @@ void __fastcall TForm14::SpeedButton3Click(TObject *Sender)
 				temp->LoadFromFile
 				(Form14->PathFilters + "" + CheckListBox1->Items->operator[]
 					(i) + "\\Users.txt");
-				bigTemp->Text = temp->Text;
+				bigTemp->AddStrings(temp); // all selected filters, not only the last
 			};
 		};
 	};

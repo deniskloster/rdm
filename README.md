@@ -1,4 +1,4 @@
-# RDM — RUSdot Mailer
+# RDM
 
 RDM is a desktop bulk e-mail sender for Windows, written in C++Builder (VCL).
 It sends to many recipients at once: it delivers directly to the recipients' MX
@@ -18,8 +18,7 @@ all its data next to the executable.
 ## Features
 
 - **Campaigns in a tree.** Each campaign has its own message variants, header
-  variants, settings, recipient lists, bounce filters and statistics. Profiles let
-  you switch between separate sets of campaigns.
+  variants, settings, recipient lists, bounce filters and statistics.
 - **HTML editor** for message bodies and headers, with syntax highlighting
   (SynEdit) and a list of variants per campaign. Sender name, sender address and
   subject can be picked at random from lists.
@@ -30,16 +29,23 @@ all its data next to the executable.
 - **Delivery.** Direct-to-MX delivery (DNS MX lookup) or SMTP with
   `AUTH LOGIN` / `AUTH PLAIN`, SMTP over SSL/TLS (OpenSSL), and SOCKS proxy
   rotation.
-- **DKIM signing** (RSA-SHA1) with your own keys.
-- **Image generation.** Text can be rendered into JPEG/GIF images with
-  configurable font, colour, alignment and offset.
+- **DKIM signing** per RFC 6376: `rsa-sha256`, `relaxed/relaxed`, signed over
+  the exact bytes sent (CRLF line endings, SMTP dot-stuffing). Keys (RSA
+  1024/2048/4096) are generated inside the program; it also shows the DNS TXT
+  record to publish and checks it in DNS. Uses Windows CNG, not OpenSSL.
+- **DMARC.** Builds the `_dmarc` TXT record (policy, reports address, percentage,
+  strict or relaxed alignment) and checks the published DKIM, DMARC and SPF
+  records.
+- **Fast recipient bases.** Counting, subtracting a black list (file or URL),
+  shuffling, taking the first N addresses and "left to send" run in a background
+  thread with hash sets: a 5-million-line base is processed in about a second.
 - **Multi-threaded sending** with live counters for sent, errors, timeouts,
   queue, threads, speed and time left. Bounce filters ("Invalid user",
   "IP blocked", "Spam", "Timeout", "Try again later" and custom ones) sort
   failed addresses automatically.
 - **Daily statistics** per campaign, with date filtering.
 
-![Settings: image generation](assets/screenshots/settings.png)
+![Settings: DKIM and DMARC](assets/screenshots/settings.png)
 
 ## Requirements
 
@@ -48,9 +54,9 @@ all its data next to the executable.
 | Build | Windows 10/11 x64 with **Embarcadero RAD Studio 13 Florence** or **C++Builder 13** (BDS 37.0), including the Win64 C++ compiler |
 | Run | Windows 10/11 x64. Set the *Language for non-Unicode programs* to **Russian** (code page 1251), otherwise strings built in C++ code show up garbled |
 
-No other packages or libraries are needed. Synapse, SynEdit and OpenSSL (headers
-and Win64 DLLs) are vendored in [`third_party/`](third_party/) and built as part
-of the project.
+No other packages or libraries are needed. Synapse, SynEdit and the OpenSSL
+Win64 DLLs are vendored in [`third_party/`](third_party/) and built as part of
+the project.
 
 ## Building
 
@@ -87,15 +93,33 @@ libraries there. To install RDM, copy these three files to any folder.
 
 ## Running
 
-1. Start `RDM.exe`, choose a profile in the start window and click **Запуск**
-   (*Start*). The button next to the profile list manages profiles.
+1. Start `RDM.exe`. The main window opens with the campaign tree.
 2. The program keeps its data in the folder where `RDM.exe` lives:
    `Categories\` holds campaigns, messages, headers, recipient bases, filters
-   and statistics, `Profiles\` holds the profiles, and `Options.ini` the
-   window and UI settings. Back up the folder to back up everything. Running
+   and statistics, `PrivateKey\` the DKIM keys, and `Options.ini` the window,
+   UI and DMARC settings. Back up the folder to back up everything. Running
    from a write-protected location such as `Program Files` is not supported.
 3. Keep `libeay32.dll` and `ssleay32.dll` next to `RDM.exe`. Without them
-   SMTP over SSL and DKIM signing are unavailable.
+   SMTP over SSL is unavailable.
+
+### DKIM and DMARC
+
+1. **Settings → DKIM**: enter the sender domain, click **Создать ключ**
+   (*Create key*) and **Сохранить** (*Save*). The key is stored as
+   `PrivateKey\<domain>.txt`. You can also paste your own PEM key (PKCS#1 or
+   PKCS#8).
+2. Publish the two TXT records shown below the key: `<selector>._domainkey.<domain>`
+   (DKIM) and `_dmarc.<domain>` (DMARC). Start with `p=none` and an address for
+   reports, then move to `quarantine` and `reject`.
+3. Click **Проверить** (*Check*): the program signs a test message, verifies it
+   and compares the records in DNS with the key.
+4. Tick **Подписывать письма DKIM** (*Sign mail with DKIM*) in the campaign.
+   Each message is signed with the key of its From domain (or its parent
+   domain).
+
+`tests/` has a self-test for the signing code: `tests\build-tests.cmd` builds
+`dkim_selftest.exe`, and `tests/verify_dkim.py` checks its output with
+[dkimpy](https://pypi.org/project/dkimpy/).
 
 ## Project layout
 
@@ -104,8 +128,10 @@ RDM.cbproj         C++Builder project (Win64; Debug / Release)
 RDM.cpp            WinMain, form creation
 RDM_PCH.h          precompiled header
 build.cmd          command-line build
-src/               application units: UnitN.cpp / .h / .dfm (26 forms; Form11 is the start form, Form1 the main window)
-third_party/       vendored Synapse, SynEdit, OpenSSL (see third_party/README.md)
+src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main window),
+                   Dkim.* (DKIM/DMARC), BaseTools.* (recipient base operations)
+tests/             DKIM self-test and dkimpy verifier
+third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots
 ```
 

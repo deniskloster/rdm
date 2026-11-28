@@ -48,3 +48,4 @@ superpowers/
 .env.*
 *.log
 /tmp/
+/tests/out/

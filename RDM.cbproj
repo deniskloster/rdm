@@ -57,7 +57,7 @@
         <DCC_DcuOutput>.\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_ObjOutput>.\$(Platform)\$(Config)</DCC_ObjOutput>
         <DCC_HppOutput>.\$(Platform)\$(Config)</DCC_HppOutput>
-        <IncludePath>src;.\$(Platform)\$(Config);third_party\openssl\include;$(BDSINCLUDE)\windows\vcl;$(IncludePath)</IncludePath>
+        <IncludePath>src;.\$(Platform)\$(Config);$(BDSINCLUDE)\windows\vcl;$(IncludePath)</IncludePath>
         <BCC_PCHName_Clang>RDM_PCH.h</BCC_PCHName_Clang>
         <BCC_wpar>false</BCC_wpar>
         <BCC_OptimizeForSpeed>true</BCC_OptimizeForSpeed>
@@ -70,11 +70,11 @@
         <ILINK_TranslatedLibraryPath>$(BDSLIB)\$(PLATFORM)\release\$(LANGDIR);$(ILINK_TranslatedLibraryPath)</ILINK_TranslatedLibraryPath>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>3</VerInfo_MajorVer>
-        <VerInfo_MinorVer>1</VerInfo_MinorVer>
+        <VerInfo_MinorVer>2</VerInfo_MinorVer>
         <VerInfo_Release>0</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Locale>1049</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=RUSdot Mailer;FileVersion=3.1.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RUSdot Mailer;ProductVersion=3.1.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.2.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.2.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
         <PostBuildEvent><![CDATA[copy /Y "$(MSBuildProjectDirectory)\third_party\openssl\win64\*.dll" "$(MSBuildProjectDirectory)\$(Platform)\$(Config)" >nul]]></PostBuildEvent>
         <PostBuildEventExecuteWhen>Always</PostBuildEventExecuteWhen>
     </PropertyGroup>
@@ -180,12 +180,6 @@
             <DependentOn>src\Unit10.h</DependentOn>
             <BuildOrder>11</BuildOrder>
         </CppCompile>
-        <CppCompile Include="src\Unit11.cpp">
-            <Form>Form11</Form>
-            <FormType>dfm</FormType>
-            <DependentOn>src\Unit11.h</DependentOn>
-            <BuildOrder>12</BuildOrder>
-        </CppCompile>
         <CppCompile Include="src\Unit12.cpp">
             <Form>Form12</Form>
             <FormType>dfm</FormType>
@@ -234,18 +228,6 @@
             <DependentOn>src\Unit19.h</DependentOn>
             <BuildOrder>20</BuildOrder>
         </CppCompile>
-        <CppCompile Include="src\Unit20.cpp">
-            <Form>Form20</Form>
-            <FormType>dfm</FormType>
-            <DependentOn>src\Unit20.h</DependentOn>
-            <BuildOrder>21</BuildOrder>
-        </CppCompile>
-        <CppCompile Include="src\Unit21.cpp">
-            <Form>Form21</Form>
-            <FormType>dfm</FormType>
-            <DependentOn>src\Unit21.h</DependentOn>
-            <BuildOrder>22</BuildOrder>
-        </CppCompile>
         <CppCompile Include="src\Unit22.cpp">
             <Form>Form22</Form>
             <FormType>dfm</FormType>
@@ -264,17 +246,19 @@
             <DependentOn>src\Unit24.h</DependentOn>
             <BuildOrder>25</BuildOrder>
         </CppCompile>
-        <CppCompile Include="src\Unit25.cpp">
-            <Form>Form25</Form>
-            <FormType>dfm</FormType>
-            <DependentOn>src\Unit25.h</DependentOn>
-            <BuildOrder>26</BuildOrder>
-        </CppCompile>
         <CppCompile Include="src\Unit26.cpp">
             <Form>Form26</Form>
             <FormType>dfm</FormType>
             <DependentOn>src\Unit26.h</DependentOn>
             <BuildOrder>27</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\BaseTools.cpp">
+            <DependentOn>src\BaseTools.h</DependentOn>
+            <BuildOrder>40</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\Dkim.cpp">
+            <DependentOn>src\Dkim.h</DependentOn>
+            <BuildOrder>41</BuildOrder>
         </CppCompile>
         <DelphiCompile Include="third_party\synapse\blcksock.pas">
             <BuildOrder>28</BuildOrder>
@@ -307,6 +291,14 @@
             <BuildOrder>37</BuildOrder>
             <IgnorePath>true</IgnorePath>
         </LibFiles>
+        <LibFiles Include="$(BDS)\lib\win64\release\psdk\BCRYPT.a">
+            <BuildOrder>42</BuildOrder>
+            <IgnorePath>true</IgnorePath>
+        </LibFiles>
+        <LibFiles Include="$(BDS)\lib\win64\release\psdk\crypt32.a">
+            <BuildOrder>43</BuildOrder>
+            <IgnorePath>true</IgnorePath>
+        </LibFiles>
         <FormResources Include="src\Unit1.dfm"/>
         <FormResources Include="src\Unit2.dfm"/>
         <FormResources Include="src\Unit3.dfm"/>
@@ -317,7 +309,6 @@
         <FormResources Include="src\Unit8.dfm"/>
         <FormResources Include="src\Unit9.dfm"/>
         <FormResources Include="src\Unit10.dfm"/>
-        <FormResources Include="src\Unit11.dfm"/>
         <FormResources Include="src\Unit12.dfm"/>
         <FormResources Include="src\Unit13.dfm"/>
         <FormResources Include="src\Unit14.dfm"/>
@@ -326,12 +317,9 @@
         <FormResources Include="src\Unit17.dfm"/>
         <FormResources Include="src\Unit18.dfm"/>
         <FormResources Include="src\Unit19.dfm"/>
-        <FormResources Include="src\Unit20.dfm"/>
-        <FormResources Include="src\Unit21.dfm"/>
         <FormResources Include="src\Unit22.dfm"/>
         <FormResources Include="src\Unit23.dfm"/>
         <FormResources Include="src\Unit24.dfm"/>
-        <FormResources Include="src\Unit25.dfm"/>
         <FormResources Include="src\Unit26.dfm"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
