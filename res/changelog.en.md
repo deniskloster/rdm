@@ -2,7 +2,7 @@
 
 ## 3.4.0 — 2026-11-29
 - English interface. It is the default on the first start; switch to Russian in Settings.
-- Settings window: the gear button at the top left. Language, theme and notifications in one place.
+- Settings: the gear button at the top left opens them on the right side of the main window. Language, theme and notifications in one place.
 - Telegram notifications: mailing started, finished or stopped, and a progress report every N minutes. Works through a SOCKS5 or HTTP proxy.
 - This list of changes, in the chosen language.
 - The statistics table fills its panel, and every row has the right label.

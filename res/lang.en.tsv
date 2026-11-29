@@ -427,7 +427,6 @@ socks5://логин:пароль@хост:порт	socks5://login:password@host:
 мин	min
 Отправить тест	Send a test
 Токен даёт @BotFather (команда /newbot). Напишите своему боту любое сообщение, а Chat ID узнайте, например, у @userinfobot. Если api.telegram.org недоступен, укажите прокси.	Get the token from @BotFather (the /newbot command). Write any message to your bot and get your Chat ID, for example, from @userinfobot. If api.telegram.org is blocked, set a proxy.
-Закрыть	Close
 Общие	General
 Уведомления	Notifications
 Тёмная	Dark

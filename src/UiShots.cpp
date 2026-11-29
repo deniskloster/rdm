@@ -275,21 +275,31 @@ void ShotDialogs(const String &prefix) {
 		d.form->OnShow = onShow;
 		Pump(100);
 	}
+	// Settings are a view on the right side of the main window.
 	try {
-		SettingsForm->Show();
+		Form1->ShowView(3);
 		Pump(300);
 		SettingsForm->ShowPage(0);
 		Pump(150);
-		Capture(SettingsForm, prefix + "settings_general");
+		Capture(Form1, prefix + "settings_general");
+		TPageControl *pages = SettingsForm->Pages;
+		for (int i = 0; i < pages->PageCount; i++) {
+			TRect r = pages->TabRect(i);
+			LogPoint("settingstab" + IntToStr(i), pages, (r.Left + r.Right) / 2,
+				(r.Top + r.Bottom) / 2);
+		}
+		LogPoint("LangBox", SettingsForm->LangBox);
+		LogPoint("ThemeBox", SettingsForm->ThemeBox);
 		SettingsForm->ShowPage(1);
 		Pump(150);
-		Capture(SettingsForm, prefix + "settings_notify");
+		Capture(Form1, prefix + "settings_notify");
+		LogPoint("TgTest", SettingsForm->TgTest);
 		SettingsForm->ShowPage(0);
 	}
 	catch (Exception &e) {
 		Log("error settings: " + e.Message);
 	}
-	SettingsForm->Hide();
+	Form1->ShowView(0);
 	Pump(100);
 }
 

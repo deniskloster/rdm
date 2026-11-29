@@ -4016,39 +4016,17 @@ __fastcall TForm1::TForm1(TComponent* Owner) : TForm(Owner) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton1Click(TObject *Sender) {
-	if (PageControl2->Visible == true || Panel30->Visible == true) {
-		PageControl2->Visible = false;
-		Panel30->Visible = false;
-		StringGrid3->Visible = true;
-		FillCampaignSummaryNames();
-	}
-	else {
-		PageControl2->Visible = true;
-		StringGrid3->Visible = false;
-		Panel30->Visible = false;
-	};
+	ShowView(CurrentView() == 1 ? 0 : 1);
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton46Click(TObject *Sender) {
-	if (PageControl2->Visible == true || StringGrid3->Visible == true) {
-		PageControl2->Visible = false;
-		StringGrid3->Visible = false;
-		Panel30->Visible = true;
-	}
-	else {
-		PageControl2->Visible = true;
-		StringGrid3->Visible = false;
-		Panel30->Visible = false;
-	};
+	ShowView(CurrentView() == 2 ? 0 : 2);
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton60Click(TObject *Sender) {
-	// SMS panel removed
-	PageControl2->Visible = true;
-	StringGrid3->Visible = false;
-	Panel30->Visible = false;
+	ShowView(0);
 }
 // ---------------------------------------------------------------------------
 
@@ -8723,7 +8701,39 @@ bool TForm1::ChangeLanguage(int lang) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SettingsBtnClick(TObject *Sender) {
-	SettingsForm->ShowModal();
+	ShowView(CurrentView() == 3 ? 0 : 3);
+}
+// ---------------------------------------------------------------------------
+
+// The right side of the window: 0 - campaign tabs, 1 - all campaigns,
+// 2 - what's new, 3 - settings. The settings form is placed inside this
+// window on first use and covers the right side like the what's new panel.
+void TForm1::ShowView(int view) {
+	if (view == 3 && SettingsForm && SettingsForm->Parent != this) {
+		SettingsForm->Parent = this;
+		SettingsForm->Align = alClient;
+	}
+	PageControl2->Visible = view == 0;
+	StringGrid3->Visible = view == 1;
+	if (view == 1)
+		FillCampaignSummaryNames();
+	Panel30->Visible = view == 2;
+	if (SettingsForm && SettingsForm->Parent == this) {
+		SettingsForm->Visible = view == 3;
+		if (view == 3)
+			SettingsForm->BringToFront();
+	}
+}
+// ---------------------------------------------------------------------------
+
+int TForm1::CurrentView() {
+	if (SettingsForm && SettingsForm->Parent == this && SettingsForm->Visible)
+		return 3;
+	if (Panel30->Visible)
+		return 2;
+	if (StringGrid3->Visible)
+		return 1;
+	return 0;
 }
 // ---------------------------------------------------------------------------
 

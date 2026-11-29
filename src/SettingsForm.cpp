@@ -18,17 +18,13 @@ TSettingsForm *SettingsForm;
 
 // ---------------------------------------------------------------------------
 __fastcall TSettingsForm::TSettingsForm(TComponent *Owner)
-	: TForm(Owner), FLoading(false), FPage(0) {
+	: TForm(Owner), FLoading(false) {
 }
 
 // ---------------------------------------------------------------------------
 void TSettingsForm::RefreshTexts() {
 	bool loading = FLoading;
 	FLoading = true;
-	Sections->Items->Clear();
-	Sections->Items->Add(tr("Общие"));
-	Sections->Items->Add(tr("Уведомления"));
-	Sections->ItemIndex = FPage;
 	LangBox->Items->Clear();
 	LangBox->Items->Add("English");
 	LangBox->Items->Add(cp("Русский"));
@@ -42,12 +38,8 @@ void TSettingsForm::RefreshTexts() {
 
 // ---------------------------------------------------------------------------
 void TSettingsForm::ShowPage(int index) {
-	FPage = index < 0 || index > 1 ? 0 : index;
-	if (Sections->ItemIndex != FPage)
-		Sections->ItemIndex = FPage;
-	PageGeneral->Visible = FPage == 0;
-	PageNotify->Visible = FPage == 1;
-	Sections->Invalidate();
+	if (index >= 0 && index < Pages->PageCount)
+		Pages->ActivePageIndex = index;
 }
 
 // ---------------------------------------------------------------------------
@@ -68,48 +60,6 @@ void __fastcall TSettingsForm::FormShow(TObject *Sender) {
 	TgStatus->Caption = "";
 	TgTest->Enabled = true;
 	FLoading = false;
-	ShowPage(FPage);
-}
-
-// ---------------------------------------------------------------------------
-void __fastcall TSettingsForm::FormClose(TObject *Sender, TCloseAction &Action) {
-	SaveTelegram();
-}
-
-// ---------------------------------------------------------------------------
-void __fastcall TSettingsForm::SectionsClick(TObject *Sender) {
-	if (Sections->ItemIndex >= 0)
-		ShowPage(Sections->ItemIndex);
-}
-
-// ---------------------------------------------------------------------------
-void __fastcall TSettingsForm::SectionsDrawItem(TWinControl *Control,
-	int Index, const TRect &Rect, TOwnerDrawState State) {
-	TCanvas *c = Sections->Canvas;
-	const theme::Palette &p = theme::Colors();
-	bool selected = State.Contains(odSelected);
-	c->Brush->Style = bsSolid;
-	c->Brush->Color = selected ? p.rowAlt : p.window;
-	c->FillRect(Rect);
-	if (selected) {
-		TRect bar(Rect.Left, Rect.Top + 7, Rect.Left + 3, Rect.Bottom - 7);
-		c->Brush->Color = p.accent;
-		c->FillRect(bar);
-	}
-	c->Brush->Style = bsClear;
-	c->Font->Assign(Sections->Font);
-	c->Font->Color = selected ? p.text : p.muted;
-	String text = Index >= 0 && Index < Sections->Items->Count ?
-		Sections->Items->Strings[Index] : String();
-	TRect r = Rect;
-	r.Left += 14;
-	TTextFormat f = TTextFormat() << tfSingleLine << tfVerticalCenter <<
-		tfLeft << tfNoPrefix << tfEndEllipsis;
-	c->TextRect(r, text, f);
-	// The list box draws a focus frame after this handler; drawing it here
-	// first makes the two XOR frames cancel out.
-	if (State.Contains(odFocused))
-		c->DrawFocusRect(Rect);
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +80,6 @@ void __fastcall TSettingsForm::ThemeBoxSelect(TObject *Sender) {
 	if (wanted != theme::Current())
 		Form1->ChangeTheme(wanted);
 	RefreshTexts();
-	Sections->Invalidate();
 }
 
 // ---------------------------------------------------------------------------

@@ -53,8 +53,8 @@ Telegram notifications go online) and stores all its data next to the executable
   when it finishes or stops (with the totals) and, if you want, every N
   minutes. Works directly or through a SOCKS5/HTTP proxy, which is needed where
   `api.telegram.org` is blocked. Set it up in **Settings → Notifications**.
-- **Settings window** (the gear button at the top left): language, theme and
-  notifications. **What's new** (the clock button) shows the changes of each
+- **Settings** (the gear button at the top left) open on the right side of the
+  main window: language, theme and notifications. **What's new** (the clock button) shows the changes of each
   version in the chosen language.
 
 ![Settings, light theme: DKIM and DMARC](assets/screenshots/settings.png)

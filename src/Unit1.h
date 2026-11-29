@@ -477,6 +477,10 @@ public:		// User declarations
 	// Both refuse while a mailing runs; false then.
 	bool ChangeTheme(int kind);
 	bool ChangeLanguage(int lang);
+	// Right side of the window: 0 - campaign, 1 - all campaigns, 2 - what's new,
+	// 3 - settings.
+	void ShowView(int view);
+	int CurrentView();
 	// Every 10 s from DateTimer: Telegram start, progress and finish messages.
 	void TelegramTick(int index, bool running);
 	// Message text for campaign index: 0 started, 1 progress, 2 finished.

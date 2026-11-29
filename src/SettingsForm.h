@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // SettingsForm - program settings: language, theme, Telegram notifications.
-// New sections are a line in Sections and a page panel next to the others.
+// Shown on the right side of the main window (TForm1::ShowView), not as a
+// separate window. A new section is one more tab in Pages.
 //
 // Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
 // ---------------------------------------------------------------------------
@@ -12,17 +13,18 @@
 #include <Vcl.StdCtrls.hpp>
 #include <Vcl.Forms.hpp>
 #include <Vcl.ExtCtrls.hpp>
+#include <Vcl.ComCtrls.hpp>
 
 class TSettingsForm : public TForm {
 __published:
-	TListBox *Sections;
-	TPanel *PageGeneral;
+	TPageControl *Pages;
+	TTabSheet *TabGeneral;
 	TLabel *LangLabel;
 	TComboBox *LangBox;
 	TLabel *ThemeLabel;
 	TComboBox *ThemeBox;
 	TLabel *GeneralNote;
-	TPanel *PageNotify;
+	TTabSheet *TabNotify;
 	TCheckBox *TgEnabled;
 	TLabel *TgTokenLabel;
 	TEdit *TgToken;
@@ -40,12 +42,7 @@ __published:
 	TButton *TgTest;
 	TLabel *TgStatus;
 	TLabel *TgHelp;
-	TButton *CloseBtn;
 	void __fastcall FormShow(TObject *Sender);
-	void __fastcall FormClose(TObject *Sender, TCloseAction &Action);
-	void __fastcall SectionsClick(TObject *Sender);
-	void __fastcall SectionsDrawItem(TWinControl *Control, int Index,
-		const TRect &Rect, TOwnerDrawState State);
 	void __fastcall LangBoxSelect(TObject *Sender);
 	void __fastcall ThemeBoxSelect(TObject *Sender);
 	void __fastcall TgChanged(TObject *Sender);
@@ -54,7 +51,6 @@ __published:
 
 private:
 	bool FLoading;
-	int FPage;
 	void SaveTelegram();
 	void __fastcall TestDone(bool ok, const String error);
 
