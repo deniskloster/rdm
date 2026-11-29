@@ -14,6 +14,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 static const char *kMessages[] = {
 	"From: \"Test\" <a@example.com>\nTo: b@example.org\nSubject:  Hello   world \n"
@@ -74,6 +75,81 @@ static int RunKey(const dkim::Key &key, const std::string &name,
 	return failures;
 }
 
+// Pure helpers behind the DKIM keys tab: domains from pasted text, selector
+// check and the DNS record states.
+static int Expect(bool ok, const char *name) {
+	printf("%-28s %s\n", name, ok ? "PASS" : "FAIL");
+	return ok ? 0 : 1;
+}
+
+static std::string Join(const std::vector<std::string> &items) {
+	std::string out;
+	for (size_t i = 0; i < items.size(); i++)
+		out += (i ? "," : "") + items[i];
+	return out;
+}
+
+static int RunHelpers() {
+	int failures = 0;
+	std::string got = Join(dkim::ExtractDomains(
+		"Example.COM\r\nuser@Shop.ru; <news@mail.example.net>\n"
+		"login@acc.org:secret:Sender@Acc.org\nhttps://www.site.io/path?q=1\n"
+		"example.com, bad_domain.com, -x.com, a.b, 1.2.3.4, localhost, "
+		"pass.word123, xn--80ak6aa92e.xn--p1ai."));
+	failures += Expect(got == "example.com,shop.ru,mail.example.net,acc.org,"
+		"www.site.io,xn--80ak6aa92e.xn--p1ai", "extract domains");
+	if (got != "example.com,shop.ru,mail.example.net,acc.org,www.site.io,"
+		"xn--80ak6aa92e.xn--p1ai")
+		printf("  got: %s\n", got.c_str());
+	failures += Expect(dkim::ExtractDomains("").empty() &&
+		dkim::ExtractDomains("no domains here").empty(), "extract nothing");
+	failures += Expect(dkim::IsValidDomain("a-b.example.co.uk") &&
+		!dkim::IsValidDomain("example") && !dkim::IsValidDomain("-a.com") &&
+		!dkim::IsValidDomain("a-.com") && !dkim::IsValidDomain("a..com") &&
+		!dkim::IsValidDomain("a.c") && !dkim::IsValidDomain("a.123") &&
+		!dkim::IsValidDomain(std::string(64, 'a') + ".com"), "valid domain");
+	failures += Expect(dkim::IsValidSelector("rdm202611") &&
+		dkim::IsValidSelector("s1.mail_2-b") && !dkim::IsValidSelector("") &&
+		!dkim::IsValidSelector("bad selector") &&
+		!dkim::IsValidSelector(std::string(64, 's')), "valid selector");
+
+	const std::string key = "MIIBIjANBgkq";
+	std::vector<std::string> none, same, spaced, other, revoked, dmarc, spf;
+	same.push_back("v=DKIM1; k=rsa; p=MIIBIjANBgkq");
+	spaced.push_back("v=DKIM1; k=rsa; p=MIIB IjAN Bgkq");
+	other.push_back("v=DKIM1; k=rsa; p=AAAA");
+	revoked.push_back("v=DKIM1; p=");
+	dmarc.push_back("google-site-verification=x");
+	dmarc.push_back("v=DMARC1; p=none");
+	spf.push_back("v=spf1 include:_spf.example.com ~all");
+	failures += Expect(dkim::DkimRecordState(none, key) == dkim::RecordMissing &&
+		dkim::DkimRecordState(same, key) == dkim::RecordOk &&
+		dkim::DkimRecordState(spaced, key) == dkim::RecordOk &&
+		dkim::DkimRecordState(other, key) == dkim::RecordMismatch &&
+		dkim::DkimRecordState(revoked, key) == dkim::RecordMismatch,
+		"dkim record state");
+	failures += Expect(dkim::DmarcRecordState(dmarc) == dkim::RecordOk &&
+		dkim::DmarcRecordState(spf) == dkim::RecordMissing &&
+		dkim::SpfRecordState(spf) == dkim::RecordOk &&
+		dkim::SpfRecordState(dmarc) == dkim::RecordMissing, "dmarc and spf state");
+	// RDM saves some lists (SMTP accounts) through a rich edit, as RTF.
+	std::string rtf =
+		"{\\rtf1\\ansi\\ansicpg1251\\deff0\\nouicompat{\\fonttbl{\\f0\\fnil\\fcharset204 "
+		"Segoe UI;}}\r\n{\\colortbl ;\\red0\\green0\\blue0;}\r\n{\\*\\generator Riched20 "
+		"10.0.26100}\\viewkind4\\uc1 \r\n\\pard\\cf1\\f0\\fs18\\lang1049 a@shop.example.net:"
+		"pass1\\par\r\nb@news.example.org:p2:sender@news.example.org\\par\r\n"
+		"caf\\'e9 \\{x\\}\\\\y\\par\r\n}\r\n";
+	failures += Expect(dkim::RtfPlainText(rtf) == "a@shop.example.net:pass1\n"
+		"b@news.example.org:p2:sender@news.example.org\ncaf\xe9 {x}\\y\n",
+		"rtf to plain text");
+	if (dkim::RtfPlainText(rtf) != "a@shop.example.net:pass1\nb@news.example.org:"
+		"p2:sender@news.example.org\ncaf\xe9 {x}\\y\n")
+		printf("  got: [%s]\n", dkim::RtfPlainText(rtf).c_str());
+	failures += Expect(dkim::RtfPlainText("a@b.com:x\r\nplain {text}\r\n") ==
+		"a@b.com:x\r\nplain {text}\r\n", "plain text unchanged");
+	return failures;
+}
+
 int main(int argc, char **argv) {
 	if (argc < 2) {
 		printf("usage: dkim_selftest <out-dir> [key.pem ...]\n");
@@ -81,6 +157,7 @@ int main(int argc, char **argv) {
 	}
 	std::string dir = argv[1];
 	int failures = 0;
+	failures += RunHelpers();
 
 	dkim::Key generated;
 	std::string error;

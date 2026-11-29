@@ -541,6 +541,197 @@ std::string TxtTag(const std::string &record, const std::string &tag) {
 	return "";
 }
 
+// ---- Helpers for managing keys of many domains --------------------------
+
+bool IsValidDomain(const std::string &domain) {
+	if (domain.empty() || domain.size() > 253)
+		return false;
+	size_t start = 0;
+	int labels = 0;
+	std::string last;
+	while (start <= domain.size()) {
+		size_t dot = domain.find('.', start);
+		if (dot == std::string::npos)
+			dot = domain.size();
+		std::string label = domain.substr(start, dot - start);
+		if (label.empty() || label.size() > 63 || label[0] == '-' ||
+			label[label.size() - 1] == '-')
+			return false;
+		for (size_t i = 0; i < label.size(); i++) {
+			unsigned char c = (unsigned char)label[i];
+			if (!(isalnum(c) || c == '-') || c > 127)
+				return false;
+		}
+		last = label;
+		labels++;
+		start = dot + 1;
+	}
+	if (labels < 2)
+		return false;
+	if (last.compare(0, 4, "xn--") == 0)
+		return last.size() > 4;
+	if (last.size() < 2)
+		return false;
+	for (size_t i = 0; i < last.size(); i++)
+		if (!isalpha((unsigned char)last[i]))
+			return false;
+	return true;
+}
+
+std::vector<std::string> ExtractDomains(const std::string &text) {
+	static const char *kSeparators = " \t\r\n,;:<>\"'()[]{}|=/?#&!*\\";
+	std::vector<std::string> found;
+	size_t i = 0;
+	while (i < text.size()) {
+		size_t start = text.find_first_not_of(kSeparators, i);
+		if (start == std::string::npos)
+			break;
+		size_t end = text.find_first_of(kSeparators, start);
+		if (end == std::string::npos)
+			end = text.size();
+		std::string token = Lower(text.substr(start, end - start));
+		i = end;
+		size_t at = token.rfind('@');
+		if (at != std::string::npos)
+			token = token.substr(at + 1);
+		while (!token.empty() && token[token.size() - 1] == '.')
+			token.erase(token.size() - 1);
+		if (!IsValidDomain(token))
+			continue;
+		bool seen = false;
+		for (size_t k = 0; k < found.size() && !seen; k++)
+			seen = found[k] == token;
+		if (!seen)
+			found.push_back(token);
+	}
+	return found;
+}
+
+std::string RtfPlainText(const std::string &text) {
+	if (text.compare(0, 5, "{\\rtf") != 0)
+		return text;
+	std::string out;
+	std::vector<bool> skip(1, false); // per open group: is it hidden?
+	size_t i = 0, n = text.size();
+	while (i < n) {
+		char c = text[i];
+		if (c == '{') {
+			bool hidden = skip.back();
+			if (!hidden && i + 1 < n && text[i + 1] == '\\') {
+				size_t k = i + 2;
+				while (k < n && isalpha((unsigned char)text[k]))
+					k++;
+				std::string word = text.substr(i + 2, k - i - 2);
+				hidden = text[i + 2] == '*' || word == "fonttbl" ||
+					word == "colortbl" || word == "stylesheet" || word == "info" ||
+					word == "pict";
+			}
+			skip.push_back(hidden);
+			i++;
+		}
+		else if (c == '}') {
+			if (skip.size() > 1)
+				skip.pop_back();
+			i++;
+		}
+		else if (c == '\\' && i + 1 < n) {
+			char d = text[i + 1];
+			if (isalpha((unsigned char)d)) {
+				size_t k = i + 1;
+				while (k < n && isalpha((unsigned char)text[k]))
+					k++;
+				std::string word = text.substr(i + 1, k - i - 1);
+				if (k < n && (text[k] == '-' || isdigit((unsigned char)text[k]))) {
+					k++;
+					while (k < n && isdigit((unsigned char)text[k]))
+						k++;
+				}
+				if (k < n && text[k] == ' ')
+					k++;
+				if (!skip.back()) {
+					if (word == "par" || word == "line")
+						out += '\n';
+					else if (word == "tab")
+						out += '\t';
+				}
+				i = k;
+			}
+			else if (d == '\'' && i + 3 < n) {
+				int value = 0;
+				for (int h = 2; h < 4; h++) {
+					char x = (char)tolower((unsigned char)text[i + h]);
+					value = value * 16 + (isdigit((unsigned char)x) ? x - '0' :
+						(x >= 'a' && x <= 'f' ? x - 'a' + 10 : 0));
+				}
+				if (!skip.back())
+					out += (char)value;
+				i += 4;
+			}
+			else {
+				if (!skip.back() && (d == '\\' || d == '{' || d == '}'))
+					out += d;
+				else if (!skip.back() && d == '~')
+					out += ' ';
+				i += 2;
+			}
+		}
+		else {
+			if (!skip.back() && c != '\r' && c != '\n')
+				out += c;
+			i++;
+		}
+	}
+	return out;
+}
+
+bool IsValidSelector(const std::string &selector) {
+	if (selector.empty() || selector.size() > 63)
+		return false;
+	for (size_t i = 0; i < selector.size(); i++) {
+		unsigned char c = (unsigned char)selector[i];
+		if (!(isalnum(c) || c == '-' || c == '_' || c == '.') || c > 127)
+			return false;
+	}
+	return true;
+}
+
+RecordState DkimRecordState(const std::vector<std::string> &records,
+	const std::string &publicKeyBase64) {
+	RecordState state = RecordMissing;
+	for (size_t i = 0; i < records.size(); i++) {
+		const std::string &r = records[i];
+		bool dkim = Lower(Trim(TxtTag(r, "v"))) == "dkim1" ||
+			r.find("p=") != std::string::npos;
+		if (!dkim)
+			continue;
+		std::string p = TxtTag(r, "p");
+		std::string compact;
+		for (size_t k = 0; k < p.size(); k++)
+			if (!isspace((unsigned char)p[k]))
+				compact += p[k];
+		if (!compact.empty() && compact == publicKeyBase64)
+			return RecordOk;
+		state = RecordMismatch;
+	}
+	return state;
+}
+
+RecordState DmarcRecordState(const std::vector<std::string> &records) {
+	for (size_t i = 0; i < records.size(); i++)
+		if (Lower(Trim(records[i])).compare(0, 8, "v=dmarc1") == 0)
+			return RecordOk;
+	return RecordMissing;
+}
+
+RecordState SpfRecordState(const std::vector<std::string> &records) {
+	for (size_t i = 0; i < records.size(); i++) {
+		std::string r = Lower(Trim(records[i]));
+		if (r == "v=spf1" || r.compare(0, 7, "v=spf1 ") == 0)
+			return RecordOk;
+	}
+	return RecordMissing;
+}
+
 // ---- Windows: CNG keys, SHA-256, DNS ---------------------------------------
 
 #ifdef _WIN32

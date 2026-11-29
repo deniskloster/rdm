@@ -107,6 +107,43 @@ std::string FromDomain(const std::string &message);
 // Extracts the p= value from a DKIM TXT record (whitespace removed).
 std::string TxtTag(const std::string &record, const std::string &tag);
 
+// ---- Helpers for managing keys of many domains --------------------------
+
+// Domain names found in pasted text: the part after '@' of e-mail addresses
+// and bare names such as "example.com" (also inside URLs and lines like
+// "login:password:email"). Lower case, valid names only, in the order of
+// first appearance, without duplicates.
+std::vector<std::string> ExtractDomains(const std::string &text);
+
+// Host name with at least two labels: letters, digits and '-' (not at the
+// ends of a label), labels up to 63 chars, a letter-only top-level label of
+// two or more letters or an "xn--" one.
+bool IsValidDomain(const std::string &domain);
+
+// Text of an RTF document (RDM saves some lists through a rich edit, as
+// RTF): \par becomes "\n", \'xx a byte, control words and the font,
+// colour and \* groups are dropped. Text that is not RTF comes back as is.
+std::string RtfPlainText(const std::string &text);
+
+// DKIM selector: 1..63 chars of letters, digits, '-', '_' and '.'.
+bool IsValidSelector(const std::string &selector);
+
+enum RecordState {
+	RecordUnknown = -1, // not checked
+	RecordMissing = 0,  // no such record
+	RecordOk = 1,       // present (DKIM: p= is our public key)
+	RecordMismatch = 2  // DKIM only: a record with another or an empty p=
+};
+
+// TXT records of <selector>._domainkey.<domain> against our public key
+// (PublicKeyBase64()).
+RecordState DkimRecordState(const std::vector<std::string> &records,
+	const std::string &publicKeyBase64);
+// "v=DMARC1" among the TXT records of _dmarc.<domain>.
+RecordState DmarcRecordState(const std::vector<std::string> &records);
+// "v=spf1" among the TXT records of the domain.
+RecordState SpfRecordState(const std::vector<std::string> &records);
+
 } // namespace dkim
 
 #endif

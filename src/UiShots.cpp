@@ -33,6 +33,7 @@
 #include "Unit23.h"
 #include "Unit26.h"
 #include "SettingsForm.h"
+#include "DkimStore.h"
 #include "Telegram.h"
 
 namespace {
@@ -294,6 +295,28 @@ void ShotDialogs(const String &prefix) {
 		Pump(150);
 		Capture(Form1, prefix + "settings_notify");
 		LogPoint("TgTest", SettingsForm->TgTest);
+		SettingsForm->ShowDkim("");
+		Pump(400);
+		Capture(Form1, prefix + "settings_dkim");
+		std::vector<dkimstore::Row> rows = dkimstore::BuildRows();
+		for (size_t i = 0; i < rows.size(); i++)
+			Log("dkim row " + rows[i].domain + " key=" + IntToStr(rows[i].bits) +
+				" selector=" + rows[i].selector + " campaigns=" +
+				IntToStr((int)rows[i].campaigns.size()));
+		TControl *points[] = {SettingsForm->DkimAddBtn,
+			SettingsForm->DkimCreateBtn, SettingsForm->DkimCheckBtn,
+			SettingsForm->DkimExportBtn, SettingsForm->DkimDeleteBtn,
+			SettingsForm->DkimCampaign, SettingsForm->DkimSearch,
+			SettingsForm->DkimNewKeyBtn, SettingsForm->DkimSelectorBtn,
+			SettingsForm->DkimImportBtn, SettingsForm->DkimCopyName};
+		for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); i++)
+			LogPoint(points[i]->Name, points[i]);
+		LogPoint("DkimRow1", SettingsForm->DkimGrid, 60,
+			SettingsForm->DkimGrid->DefaultRowHeight * 3 / 2);
+		int w = (SettingsForm->DkimSummary->Width - 32) / 5;
+		for (int i = 0; i < 5; i++)
+			LogPoint("DkimCard" + IntToStr(i), SettingsForm->DkimSummary,
+				i * (w + 8) + w / 2, 36);
 		SettingsForm->ShowPage(0);
 	}
 	catch (Exception &e) {

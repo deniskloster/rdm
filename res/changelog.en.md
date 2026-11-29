@@ -1,5 +1,13 @@
 # What's new in RDM
 
+## 3.5.0 — 2026-11-29
+- DKIM keys of all domains in one place: Settings, the "DKIM" tab. A summary at the top shows how many domains there are, with a key, with DNS in order, with DNS errors and without a key; clicking a number shows those domains.
+- Keys are created for many domains at once: paste a list of domains or addresses, or click "Create missing keys" to make keys for every sender domain of the campaigns.
+- "Check DNS" checks DKIM, DMARC and SPF of all domains in the background; "DNS records" puts the ready records of all domains on the clipboard and into a file.
+- For each key: new key, change selector, paste your own key, delete; copy the record name and value.
+- The "Message" tab of a campaign shows how many sender domains it has and how many lack a key; the "DKIM keys" button opens its domains.
+- The DKIM tab of the campaign settings is gone: keys are shared by all campaigns.
+
 ## 3.4.0 — 2026-11-29
 - English interface. It is the default on the first start; switch to Russian in Settings.
 - Settings: the gear button at the top left opens them on the right side of the main window. Language, theme and notifications in one place.

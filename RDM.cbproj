@@ -71,11 +71,11 @@
         <ILINK_TranslatedLibraryPath>$(BDSLIB)\$(PLATFORM)\release\$(LANGDIR);$(ILINK_TranslatedLibraryPath)</ILINK_TranslatedLibraryPath>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>3</VerInfo_MajorVer>
-        <VerInfo_MinorVer>4</VerInfo_MinorVer>
+        <VerInfo_MinorVer>5</VerInfo_MinorVer>
         <VerInfo_Release>0</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Locale>1049</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.4.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.4.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.5.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.5.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
         <PostBuildEvent><![CDATA[copy /Y "$(MSBuildProjectDirectory)\third_party\openssl\win64\*.dll" "$(MSBuildProjectDirectory)\$(Platform)\$(Config)" >nul]]></PostBuildEvent>
         <PostBuildEventExecuteWhen>Always</PostBuildEventExecuteWhen>
     </PropertyGroup>
@@ -282,6 +282,10 @@
             <FormType>dfm</FormType>
             <DependentOn>src\SettingsForm.h</DependentOn>
             <BuildOrder>48</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\DkimStore.cpp">
+            <DependentOn>src\DkimStore.h</DependentOn>
+            <BuildOrder>50</BuildOrder>
         </CppCompile>
         <ResourceCompile Include="RDMData.rc">
             <Form>RDMData.res</Form>

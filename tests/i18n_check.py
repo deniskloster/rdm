@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CYR = re.compile('[\u0400-\u04FF]')
 # Same lists as kLists in src/Lang.cpp.
 FIXED_LISTS = {('Form1', 'ComboBox5'), ('Form1', 'ComboBox22'),
-               ('Form1', 'DmarcPolicy'), ('Form10', 'Memo1'),
+               ('SettingsForm', 'DmarcPolicy'), ('Form10', 'Memo1'),
                ('Form6', 'CheckListBox1')}
 PROPS = ('Caption', 'Hint', 'TextHint')
 

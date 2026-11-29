@@ -40,6 +40,7 @@ USEFORM("Unit24.cpp", Form24);
 #include "Theme.h"
 #include "Telegram.h"
 #include "SettingsForm.h"
+#include "DkimStore.h"
 #include <vector>
 #include <functional>
 #include <unordered_set>
@@ -2019,45 +2020,19 @@ struct DkimKeyEntry {
 
 std::vector<DkimKeyEntry*> dkimKeys; // guarded by hMutex[200][44]
 
-String DkimFolder() {
-	return ExtractFileDir(ParamStr(0)) + "\\PrivateKey";
-}
-
-// Reads one key file. false when the file holds no key text.
-bool ReadDkimFile(const String &path, String &pem, String &selector) {
-	TStringList *lines = new TStringList;
-	bool ok = false;
-	pem = "";
-	selector = "";
-	try {
-		lines->LoadFromFile(path);
-		for (int i = 0; i < lines->Count; i++) {
-			String line = lines->Strings[i].Trim();
-			if (line.Pos("selector=") == 1)
-				selector = line.SubString(10, line.Length() - 9).Trim();
-			else if (line.Length() > 0)
-				pem += line + "\r\n";
-		}
-		ok = pem.Length() > 0;
-	}
-	catch (...) {
-		ok = false;
-	}
-	delete lines;
-	return ok;
-}
-
 void LoadDkimKeys(int company) {
 	WaitForSingleObject(hMutex[200][44], INFINITE);
 	for (size_t i = 0; i < dkimKeys.size(); i++)
 		delete dkimKeys[i];
 	dkimKeys.clear();
-	String folder = DkimFolder();
+	String folder = dkimstore::Folder();
 	TSearchRec search;
 	if (FindFirst(folder + "\\*.txt", faAnyFile, search) == 0) {
 		do {
 			String pem, selector;
-			if (!ReadDkimFile(folder + "\\" + search.Name, pem, selector))
+			if (!dkim::IsValidDomain(AnsiString(ChangeFileExt(search.Name,
+				"").LowerCase()).c_str()) || !dkimstore::ReadKeyFile(folder +
+				"\\" + search.Name, pem, selector))
 				continue;
 			DkimKeyEntry *entry = new DkimKeyEntry;
 			entry->domain =
@@ -4649,7 +4624,6 @@ int TForm1::LoadVCL(int i) {
 		// Edit17->Text = Ini->ReadString("Edit", "17", "0");
 		Edit33->Text = Ini->ReadString("Edit", "33", "");
 		// Edit34->Text = Ini->ReadString("Edit", "34", "");
-		// Edit35->Text = Ini->ReadString("Edit", "35", "");
 		Edit36->Text = Ini->ReadString("Edit", "36", "");
 		Edit37->Text = Ini->ReadString("Edit", "37", "");
 		Edit38->Text = Ini->ReadString("Edit", "38", "");
@@ -5140,9 +5114,6 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 		};
 	};
 	// DKIM / DMARC tab
-	LoadDmarcOptions();
-	RefreshDkimKeyList("");
-	UpdateDkimRecords();
 	// look: icon buttons, flat tables, editors in the current theme
 	theme::SetIcon(SpeedButton60, 0xE80F, 14);
 	theme::SetIcon(SpeedButton1, 0xE9D2, 14);
@@ -5263,6 +5234,7 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 			Ini = new TIniFile(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
 				companies[i] + "\\Options\\Options.ini");
 			LoadVCL(i);
+			UpdateCampaignDkimInfo();
 			// Memo1->Clear();
 			// ReleaseMutex(hMutex[0]);
 			break;
@@ -7648,290 +7620,6 @@ void __fastcall TForm1::SpeedButton74Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-// ---- DKIM / DMARC tab --------------------------------------------------------
-
-dkim::DmarcOptions DmarcFromUi() {
-	dkim::DmarcOptions options;
-	const char *policies[] = {"none", "quarantine", "reject"};
-	int index = Form1->DmarcPolicy->ItemIndex;
-	options.policy = policies[index >= 0 && index < 3 ? index : 0];
-	options.rua = AnsiString(Form1->DmarcRua->Text.Trim()).c_str();
-	options.percent = StrToIntDef(Form1->DmarcPct->Text.Trim(), 100);
-	if (options.percent < 1 || options.percent > 100)
-		options.percent = 100;
-	options.strictDkim = Form1->DmarcStrict->Checked;
-	options.strictSpf = Form1->DmarcStrict->Checked;
-	return options;
-}
-
-void TForm1::LoadDmarcOptions() {
-	dkimUiLoading = true;
-	DmarcPolicy->ItemIndex = ini->ReadInteger("DMARC", "Policy", 0);
-	DmarcRua->Text = ini->ReadString("DMARC", "Rua", "");
-	DmarcPct->Text = ini->ReadString("DMARC", "Pct", "100");
-	DmarcStrict->Checked = ini->ReadBool("DMARC", "Strict", false);
-	int bits = DkimBits->Items->IndexOf(ini->ReadString("DKIM", "Bits", "2048"));
-	DkimBits->ItemIndex = bits >= 0 ? bits : 1;
-	dkimUiLoading = false;
-}
-
-void TForm1::SaveDmarcOptions() {
-	ini->WriteInteger("DMARC", "Policy", DmarcPolicy->ItemIndex);
-	ini->WriteString("DMARC", "Rua", DmarcRua->Text.Trim());
-	ini->WriteString("DMARC", "Pct", DmarcPct->Text.Trim());
-	ini->WriteBool("DMARC", "Strict", DmarcStrict->Checked);
-}
-
-void TForm1::RefreshDkimKeyList(const String &select) {
-	DkimKeyList->Items->Clear();
-	TSearchRec search;
-	if (FindFirst(DkimFolder() + "\\*.txt", faAnyFile, search) == 0) {
-		do {
-			DkimKeyList->Items->Append(ChangeFileExt(search.Name, ""));
-		}
-		while (FindNext(search) == 0);
-		FindClose(search);
-	}
-	DkimKeyList->ItemIndex = DkimKeyList->Items->IndexOf(select);
-}
-
-void TForm1::UpdateDkimRecords() {
-	if (dkimUiLoading || !ini)
-		return;
-	String domain = Edit59->Text.Trim().LowerCase();
-	String selector = Edit35->Text.Trim();
-	String shownDomain = domain.IsEmpty() ? String(tr("<домен>")) : domain;
-	String shownSelector = selector.IsEmpty() ? String(tr("<селектор>")) : selector;
-	TStringList *out = new TStringList;
-	AnsiString pem = RichEdit8->Text.Trim();
-	dkim::Key key;
-	std::string error;
-	if (pem.Length() == 0)
-		out->Append(tr("Ключа нет: нажмите \"Создать ключ\" или вставьте свой закрытый ключ (PEM)."));
-	else if (!key.LoadPem(pem.c_str(), error))
-		out->Append(tr("Ключ не распознан: ") + String(error.c_str()));
-	else {
-		String host = shownSelector + "._domainkey." + shownDomain;
-		std::string value = dkim::DkimTxtValue(key.PublicKeyBase64());
-		out->Append(tr("DKIM, TXT-запись (ключ RSA ") + IntToStr(key.Bits()) + tr(" бит):"));
-		out->Append(tr("  Имя:      ") + host);
-		out->Append(tr("  Значение: ") + String(value.c_str()));
-		out->Append("  BIND:     " + host + ". IN TXT ( " +
-			String(dkim::QuoteTxt(value).c_str()) + " )");
-	}
-	out->Append("");
-	dkim::DmarcOptions dmarc = DmarcFromUi();
-	out->Append(tr("DMARC, TXT-запись:"));
-	out->Append(tr("  Имя:      _dmarc.") + shownDomain);
-	out->Append(tr("  Значение: ") + String(dkim::DmarcTxtValue(dmarc).c_str()));
-	if (dmarc.rua.empty())
-		out->Append(tr("  Совет: укажите адрес для отчётов (rua), например dmarc@") +
-		shownDomain);
-	if (dmarc.policy == "none")
-		out->Append(tr("  p=none только собирает отчёты. Когда отчёты чистые, переходите на quarantine, затем на reject."));
-	DkimDnsMemo->Lines->Text = out->Text;
-	delete out;
-}
-
-void __fastcall TForm1::DkimFieldsChange(TObject *Sender) {
-	UpdateDkimRecords();
-}
-
-void __fastcall TForm1::DmarcChange(TObject *Sender) {
-	if (dkimUiLoading || !ini)
-		return;
-	SaveDmarcOptions();
-	UpdateDkimRecords();
-}
-
-void __fastcall TForm1::DkimKeyListSelect(TObject *Sender) {
-	if (DkimKeyList->ItemIndex < 0)
-		return;
-	String domain = DkimKeyList->Items->Strings[DkimKeyList->ItemIndex];
-	String pem, selector;
-	if (!ReadDkimFile(DkimFolder() + "\\" + domain + ".txt", pem, selector)) {
-		ShowMessage(tr("Не удалось прочитать ключ ") + domain);
-		return;
-	}
-	dkimUiLoading = true;
-	Edit59->Text = domain;
-	Edit35->Text = selector;
-	RichEdit8->Text = pem;
-	dkimUiLoading = false;
-	UpdateDkimRecords();
-}
-
-void __fastcall TForm1::SpeedButton75Click(TObject *Sender) {
-	String domain = Edit59->Text.Trim().LowerCase();
-	if (domain.Pos(".") == 0) {
-		ShowMessage(tr("Укажите домен отправителя, например example.com"));
-		return;
-	}
-	if (RichEdit8->Text.Trim().Length() > 0 &&
-		MessageDlg(tr("Заменить текущий ключ новым?"), mtConfirmation,
-		TMsgDlgButtons() << mbYes << mbNo, 0) != mrYes)
-		return;
-	int bits = StrToIntDef(DkimBits->Text, 2048);
-	ini->WriteString("DKIM", "Bits", IntToStr(bits));
-	dkim::Key key;
-	std::string error;
-	Screen->Cursor = crHourGlass;
-	bool ok = key.Generate(bits, error);
-	Screen->Cursor = crDefault;
-	if (!ok) {
-		ShowMessage(tr("Не удалось создать ключ: ") + String(error.c_str()));
-		return;
-	}
-	dkimUiLoading = true;
-	Edit59->Text = domain;
-	if (Edit35->Text.Trim().IsEmpty())
-		Edit35->Text = "rdm" + FormatDateTime("yyyymm", Now());
-	RichEdit8->Text = key.PrivatePem().c_str();
-	dkimUiLoading = false;
-	UpdateDkimRecords();
-	DkimDnsMemo->Lines->Insert(0, tr("Новый ключ создан. Нажмите \"Сохранить\" и добавьте записи ниже в DNS домена."));
-	DkimDnsMemo->Lines->Insert(1, "");
-}
-
-void __fastcall TForm1::SpeedButton76Click(TObject *Sender) {
-	String domain = Edit59->Text.Trim().LowerCase();
-	String selector = Edit35->Text.Trim();
-	if (domain.Pos(".") == 0) {
-		ShowMessage(tr("Укажите домен отправителя, например example.com"));
-		return;
-	}
-	for (int i = 1; i <= selector.Length(); i++) {
-		WideChar c = selector[i];
-		if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-			(c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) {
-			selector = "";
-			break;
-		}
-	}
-	if (selector.IsEmpty()) {
-		ShowMessage(tr("Селектор: латинские буквы, цифры, '-', '_' или '.', например rdm1"));
-		return;
-	}
-	dkim::Key key;
-	std::string error;
-	if (!key.LoadPem(AnsiString(RichEdit8->Text.Trim()).c_str(), error)) {
-		ShowMessage(tr("Ключ не распознан: ") + String(error.c_str()));
-		return;
-	}
-	if (!DirectoryExists(DkimFolder()))
-		CreateDir(DkimFolder());
-	TStringList *file = new TStringList;
-	try {
-		file->Text = key.PrivatePem().c_str();
-		file->Append("selector=" + selector);
-		file->SaveToFile(DkimFolder() + "\\" + domain + ".txt");
-	}
-	catch (Exception &e) {
-		ShowMessage(tr("Не удалось сохранить ключ: ") + e.Message);
-	}
-	delete file;
-	RefreshDkimKeyList(domain);
-	UpdateDkimRecords();
-	DkimDnsMemo->Lines->Insert(0, tr("Ключ сохранён: PrivateKey\\") + domain + ".txt");
-	DkimDnsMemo->Lines->Insert(1, "");
-}
-
-void __fastcall TForm1::DkimDeleteBtnClick(TObject *Sender) {
-	if (DkimKeyList->ItemIndex < 0)
-		return;
-	String domain = DkimKeyList->Items->Strings[DkimKeyList->ItemIndex];
-	if (MessageDlg(tr("Удалить ключ DKIM для домена ") + domain + "?",
-		mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) != mrYes)
-		return;
-	DeleteFile(DkimFolder() + "\\" + domain + ".txt");
-	dkimUiLoading = true;
-	Edit59->Text = "";
-	Edit35->Text = "";
-	RichEdit8->Text = "";
-	dkimUiLoading = false;
-	RefreshDkimKeyList("");
-	UpdateDkimRecords();
-}
-
-void __fastcall TForm1::DkimCheckBtnClick(TObject *Sender) {
-	String domain = Edit59->Text.Trim().LowerCase();
-	String selector = Edit35->Text.Trim();
-	TStringList *log = new TStringList;
-	Screen->Cursor = crHourGlass;
-	dkim::Key key;
-	std::string error, publicKey;
-	if (!key.LoadPem(AnsiString(RichEdit8->Text.Trim()).c_str(), error))
-		log->Append(tr("Ключ:  ошибка, ") + String(error.c_str()));
-	else {
-		publicKey = key.PublicKeyBase64();
-		log->Append(tr("Ключ:  RSA ") + IntToStr(key.Bits()) + tr(" бит, прочитан"));
-		std::string message = dkim::NormalizeCrlf(std::string(AnsiString(
-			"From: RDM <test@" + domain + ">\nTo: test@example.com\n"
-			"Subject: RDM DKIM test\nDate: " +
-			FormatDateTime("ddd, dd mmm yyyy hh:nn:ss", Now()) +
-			"\nMessage-ID: <dkim-test@" + domain +
-			">\nMIME-Version: 1.0\nContent-Type: text/plain\n\nDKIM test\n").c_str()));
-		dkim::SignOptions options;
-		options.domain = AnsiString(domain).c_str();
-		options.selector = AnsiString(selector).c_str();
-		std::string header;
-		if (!dkim::Sign(key, options, message, header, error))
-			log->Append(tr("Подпись: ошибка, ") + String(error.c_str()));
-		else if (!dkim::Verify(key, header + message, error))
-			log->Append(tr("Подпись: не проходит проверку, ") + String(error.c_str()));
-		else
-			log->Append(tr("Подпись: тестовое письмо подписано и проверено (rsa-sha256, relaxed/relaxed)"));
-	}
-	if (domain.Pos(".") == 0 || selector.IsEmpty())
-		log->Append(tr("DNS:   укажите домен и селектор"));
-	else {
-		std::vector<std::string> records;
-		String host = selector + "._domainkey." + domain;
-		if (!dkim::LookupTxt(AnsiString(host).c_str(), records, error))
-			log->Append("DNS DKIM:  " + host + tr(" не найдена (") +
-			String(error.c_str()) + ")");
-		else {
-			std::string p;
-			for (size_t i = 0; i < records.size(); i++)
-				if (!dkim::TxtTag(records[i], "p").empty())
-					p = dkim::TxtTag(records[i], "p");
-			std::string compact;
-			for (size_t i = 0; i < p.size(); i++)
-				if (p[i] != ' ' && p[i] != '\t')
-					compact += p[i];
-			if (compact.empty())
-				log->Append(tr("DNS DKIM:  запись есть, но без p="));
-			else if (!publicKey.empty() && compact == publicKey)
-				log->Append(tr("DNS DKIM:  запись найдена, ключ совпадает"));
-			else
-				log->Append(tr("DNS DKIM:  запись найдена, но ключ в DNS другой"));
-		}
-		String dmarcHost = "_dmarc." + domain;
-		String dmarcValue;
-		if (dkim::LookupTxt(AnsiString(dmarcHost).c_str(), records, error))
-			for (size_t i = 0; i < records.size(); i++)
-				if (records[i].compare(0, 8, "v=DMARC1") == 0)
-					dmarcValue = records[i].c_str();
-		log->Append(dmarcValue.IsEmpty() ? String("DNS DMARC: " + dmarcHost +
-			tr(" не найдена")) : String("DNS DMARC: " + dmarcValue));
-		String spf;
-		if (dkim::LookupTxt(AnsiString(domain).c_str(), records, error))
-			for (size_t i = 0; i < records.size(); i++)
-				if (records[i].compare(0, 6, "v=spf1") == 0)
-					spf = records[i].c_str();
-		log->Append(spf.IsEmpty() ? String(tr("DNS SPF:   не найдена (для DMARC нужна SPF или DKIM)")) :
-			String("DNS SPF:   " + spf));
-	}
-	Screen->Cursor = crDefault;
-	UpdateDkimRecords();
-	DkimDnsMemo->Lines->Insert(0, "");
-	for (int i = log->Count - 1; i >= 0; i--)
-		DkimDnsMemo->Lines->Insert(0, log->Strings[i]);
-	DkimDnsMemo->Lines->Insert(0, tr("Проверка ") + FormatDateTime("hh:nn:ss", Now()) + ":");
-	delete log;
-}
-// ---------------------------------------------------------------------------
-
 void __fastcall TForm1::SpeedButton77Click(TObject *Sender) {
 	if (nowIndexCompany >= 0)
 		OpenAuthAccount->Execute();
@@ -8713,6 +8401,8 @@ void TForm1::ShowView(int view) {
 		SettingsForm->Parent = this;
 		SettingsForm->Align = alClient;
 	}
+	if (view == 0)
+		UpdateCampaignDkimInfo();
 	PageControl2->Visible = view == 0;
 	StringGrid3->Visible = view == 1;
 	if (view == 1)
@@ -8723,6 +8413,41 @@ void TForm1::ShowView(int view) {
 		if (view == 3)
 			SettingsForm->BringToFront();
 	}
+}
+// ---------------------------------------------------------------------------
+
+void TForm1::UpdateCampaignDkimInfo() {
+	if (nowIndexCompany < 0) {
+		DkimCampaignInfo->Caption = "";
+		return;
+	}
+	std::vector<String> domains =
+		dkimstore::CampaignDomains(companies[nowIndexCompany]);
+	std::vector<dkimstore::KeyInfo> keys = dkimstore::LoadKeys();
+	int missing = 0;
+	for (size_t i = 0; i < domains.size(); i++) {
+		String owner = dkimstore::KeyDomainFor(domains[i], keys);
+		bool working = false;
+		for (size_t k = 0; k < keys.size() && !owner.IsEmpty(); k++)
+			if (keys[k].domain == owner)
+				working = keys[k].bits > 0;
+		if (!working)
+			missing++;
+	}
+	if (domains.empty())
+		DkimCampaignInfo->Caption =
+			tr("Домены отправителя не найдены.");
+	else
+		DkimCampaignInfo->Caption = tr("Доменов отправителя: ") +
+			IntToStr((int)domains.size()) + tr(", без ключа: ") +
+			IntToStr(missing);
+}
+// ---------------------------------------------------------------------------
+
+void __fastcall TForm1::DkimKeysBtnClick(TObject *Sender) {
+	String name = nowIndexCompany >= 0 ? companies[nowIndexCompany] : String();
+	ShowView(3);
+	SettingsForm->ShowDkim(name);
 }
 // ---------------------------------------------------------------------------
 

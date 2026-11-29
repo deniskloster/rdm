@@ -60,6 +60,9 @@ void BuildPalette() {
 	p.muted = Mix(p.text, p.face, 0.45);
 	p.line = Mix(p.window, p.text, p.dark ? 0.10 : 0.12);
 	p.rowAlt = Mix(p.window, p.accent, p.dark ? 0.20 : 0.12);
+	p.ok = p.dark ? Rgb(0x4CC38A) : Rgb(0x1B8A4C);
+	p.bad = p.dark ? Rgb(0xF07178) : Rgb(0xC62D3F);
+	p.warn = p.dark ? Rgb(0xE5B567) : Rgb(0xA86300);
 
 	p.edBg = p.window;
 	p.gutterBg = p.dark ? Mix(p.window, Rgb(0x000000), 0.18) :
@@ -419,7 +422,7 @@ void FillTreeIcons(TImageList *list) {
 	AddGlyph(list, 0xE8B7, p.muted, size); // folder
 	AddGlyph(list, 0xE715, p.text, size); // mail
 	// send, green: the campaign is running
-	AddGlyph(list, 0xE724, p.dark ? Rgb(0x4CC38A) : Rgb(0x1B8A4C), size);
+	AddGlyph(list, 0xE724, p.ok, size);
 }
 
 void RestyleAllRichEdits() {

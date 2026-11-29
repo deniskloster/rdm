@@ -31,12 +31,16 @@ Telegram notifications go online) and stores all its data next to the executable
   `AUTH LOGIN` / `AUTH PLAIN`, SMTP over SSL/TLS (OpenSSL), and SOCKS proxy
   rotation.
 - **DKIM signing** per RFC 6376: `rsa-sha256`, `relaxed/relaxed`, signed over
-  the exact bytes sent (CRLF line endings, SMTP dot-stuffing). Keys (RSA
-  1024/2048/4096) are generated inside the program; it also shows the DNS TXT
-  record to publish and checks it in DNS. Uses Windows CNG, not OpenSSL.
+  the exact bytes sent (CRLF line endings, SMTP dot-stuffing). Uses Windows
+  CNG, not OpenSSL.
+- **DKIM keys of all domains in one place** (Settings → DKIM): a summary of
+  how many domains have a key, a working DNS record or none; keys (RSA
+  1024/2048/4096) are created for many domains at once from a pasted list or
+  for every sender domain of the campaigns; DKIM, DMARC and SPF are checked in
+  DNS for all domains in the background; the ready TXT records of all domains
+  are copied in one go.
 - **DMARC.** Builds the `_dmarc` TXT record (policy, reports address, percentage,
-  strict or relaxed alignment) and checks the published DKIM, DMARC and SPF
-  records.
+  strict or relaxed alignment) for every domain.
 - **Fast recipient bases.** Counting, subtracting a black list (file or URL),
   shuffling, taking the first N addresses and "left to send" run in a background
   thread with hash sets: a 5-million-line base is processed in about a second.
@@ -57,7 +61,7 @@ Telegram notifications go online) and stores all its data next to the executable
   main window: language, theme and notifications. **What's new** (the clock button) shows the changes of each
   version in the chosen language.
 
-![Settings, light theme: DKIM and DMARC](assets/screenshots/settings.png)
+![Settings → DKIM, light theme: keys of all domains, DNS state and DMARC](assets/screenshots/settings.png)
 
 ## Requirements
 
@@ -117,18 +121,25 @@ libraries there. To install RDM, copy these three files to any folder.
 
 ### DKIM and DMARC
 
-1. **Settings → DKIM** (the campaign settings tab): enter the sender domain,
-   click **Create key** and **Save**. The key is stored as
-   `PrivateKey\<domain>.txt`. You can also paste your own PEM key (PKCS#1 or
-   PKCS#8).
-2. Publish the two TXT records shown below the key: `<selector>._domainkey.<domain>`
-   (DKIM) and `_dmarc.<domain>` (DMARC). Start with `p=none` and an address for
-   reports, then move to `quarantine` and `reject`.
-3. Click **Check**: the program signs a test message, verifies it
-   and compares the records in DNS with the key.
-4. Tick **Sign messages with DKIM** in the campaign.
-   Each message is signed with the key of its From domain (or its parent
-   domain).
+Keys are shared by all campaigns: one key per domain, stored as
+`PrivateKey\<domain>.txt`.
+
+1. **Settings** (the gear button) → **DKIM**. The table lists every domain with
+   a key and every sender domain of the campaigns (sender addresses, or the
+   account e-mails in SMTP-account mode; public mail services such as gmail.com
+   are left out).
+2. **Create missing keys** makes keys for the listed domains that have none, or
+   **Add domains** takes a pasted list of domains or addresses. **Paste own
+   key** takes a PEM key (PKCS#1 or PKCS#8).
+3. **DNS records** copies the TXT records of the listed domains
+   (`<selector>._domainkey.<domain>` and `_dmarc.<domain>`) to the clipboard and
+   `DnsRecords.txt`. Publish them. For DMARC start with `p=none` and an address
+   for reports, then move to `quarantine` and `reject`.
+4. **Check DNS** looks the records up for all listed domains. The cards at the
+   top count them and filter the table.
+5. Tick **Sign messages with DKIM** in the campaign (Settings → Message). Each
+   message is signed with the key of its From domain (or its parent domain).
+   The same tab shows how many sender domains of the campaign lack a key.
 
 `tests/` has a self-test for the signing code: `tests\build-tests.cmd` builds
 `dkim_selftest.exe`, and `tests/verify_dkim.py` checks its output with
@@ -153,7 +164,7 @@ RDMData.rc         links res/ into the exe
 res/               lang.en.tsv (Russian -> English), changelog.en.md / changelog.ru.md
 src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main window),
                    SettingsForm.* (settings), Lang.* (translation), Telegram.*,
-                   Dkim.* (DKIM/DMARC), BaseTools.* (recipient base operations), Theme.*
+                   Dkim.* (DKIM/DMARC), DkimStore.* (keys of all domains), BaseTools.* (recipient base operations), Theme.*
 tests/             DKIM self-test, dkimpy verifier, i18n_check.py (translation check)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots

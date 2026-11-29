@@ -879,6 +879,41 @@ object Form1: TForm1
                   OnChange = Edit7Change
                 end
               end
+              object GroupBoxDkim: TGroupBox
+                Left = 8
+                Top = 196
+                Width = 320
+                Height = 112
+                Caption = 'DKIM'
+                TabOrder = 3
+                object CheckBox21: TCheckBox
+                  Left = 14
+                  Top = 24
+                  Width = 296
+                  Height = 17
+                  Caption = #1055#1086#1076#1087#1080#1089#1099#1074#1072#1090#1100' '#1087#1080#1089#1100#1084#1072' DKIM'
+                  TabOrder = 0
+                  OnClick = CheckBox21Click
+                end
+                object DkimCampaignInfo: TLabel
+                  Left = 14
+                  Top = 50
+                  Width = 296
+                  Height = 15
+                  AutoSize = False
+                  Caption = ''
+                  EllipsisPosition = epEndEllipsis
+                end
+                object DkimKeysBtn: TButton
+                  Left = 14
+                  Top = 74
+                  Width = 150
+                  Height = 28
+                  Caption = #1050#1083#1102#1095#1080' DKIM'
+                  TabOrder = 1
+                  OnClick = DkimKeysBtnClick
+                end
+              end
             end
             object TabSheet7: TTabSheet
               AlignWithMargins = True
@@ -1160,233 +1195,6 @@ object Form1: TForm1
                   WordWrap = False
                   Zoom = 100
                   OnChange = RichEdit4Change
-                end
-              end
-            end
-            object TabSheet30: TTabSheet
-              Caption = 'DKIM'
-              ImageIndex = 3
-              object CheckBox21: TCheckBox
-                Left = 12
-                Top = 10
-                Width = 300
-                Height = 17
-                Caption = #1055#1086#1076#1087#1080#1089#1099#1074#1072#1090#1100' '#1087#1080#1089#1100#1084#1072' DKIM'
-                TabOrder = 0
-                OnClick = CheckBox21Click
-              end
-              object LabelDkimKeys: TLabel
-                Left = 12
-                Top = 44
-                Caption = #1057#1086#1093#1088#1072#1085#1105#1085#1085#1099#1077' '#1082#1083#1102#1095#1080
-              end
-              object DkimKeyList: TComboBox
-                Left = 136
-                Top = 40
-                Width = 220
-                Height = 23
-                Style = csDropDownList
-                TabOrder = 1
-                OnSelect = DkimKeyListSelect
-              end
-              object DkimDeleteBtn: TButton
-                Left = 362
-                Top = 39
-                Width = 120
-                Height = 26
-                Caption = #1059#1076#1072#1083#1080#1090#1100' '#1082#1083#1102#1095
-                OnClick = DkimDeleteBtnClick
-              end
-              object Label32: TLabel
-                Left = 12
-                Top = 76
-                Caption = #1044#1086#1084#1077#1085
-              end
-              object Edit59: TEdit
-                Left = 136
-                Top = 72
-                Width = 220
-                Height = 23
-                TabOrder = 2
-                OnChange = DkimFieldsChange
-              end
-              object Label53: TLabel
-                Left = 370
-                Top = 76
-                Caption = #1057#1077#1083#1077#1082#1090#1086#1088
-              end
-              object Edit35: TEdit
-                Left = 432
-                Top = 72
-                Width = 120
-                Height = 23
-                TabOrder = 3
-                OnChange = DkimFieldsChange
-              end
-              object LabelDkimBits: TLabel
-                Left = 12
-                Top = 108
-                Caption = #1044#1083#1080#1085#1072' '#1082#1083#1102#1095#1072
-              end
-              object DkimBits: TComboBox
-                Left = 136
-                Top = 104
-                Width = 90
-                Height = 23
-                Style = csDropDownList
-                ItemIndex = 1
-                TabOrder = 4
-                Text = '2048'
-                Items.Strings = (
-                  '1024'
-                  '2048'
-                  '4096')
-              end
-              object SpeedButton75: TButton
-                Left = 234
-                Top = 103
-                Width = 120
-                Height = 26
-                Caption = #1057#1086#1079#1076#1072#1090#1100' '#1082#1083#1102#1095
-                OnClick = SpeedButton75Click
-              end
-              object SpeedButton76: TButton
-                Left = 360
-                Top = 103
-                Width = 100
-                Height = 26
-                Caption = #1057#1086#1093#1088#1072#1085#1080#1090#1100
-                OnClick = SpeedButton76Click
-              end
-              object DkimCheckBtn: TButton
-                Left = 466
-                Top = 103
-                Width = 100
-                Height = 26
-                Caption = #1055#1088#1086#1074#1077#1088#1080#1090#1100
-                OnClick = DkimCheckBtnClick
-              end
-              object GroupBox8: TGroupBox
-                Left = 8
-                Top = 138
-                Width = 336
-                Height = 144
-                Caption = #1047#1072#1082#1088#1099#1090#1099#1081' '#1082#1083#1102#1095' (PEM)'
-                TabOrder = 5
-                object RichEdit8: TRichEdit
-                  AlignWithMargins = True
-                  Left = 5
-                  Top = 20
-                  Width = 326
-                  Height = 117
-                  Align = alClient
-                  Font.Charset = DEFAULT_CHARSET
-                  Font.Color = clWindowText
-                  Font.Height = -12
-                  Font.Name = 'Consolas'
-                  Font.Style = []
-                  ParentFont = False
-                  PlainText = True
-                  ScrollBars = ssVertical
-                  TabOrder = 0
-                  Zoom = 100
-                  OnChange = DkimFieldsChange
-                end
-              end
-              object DmarcGroup: TGroupBox
-                Left = 352
-                Top = 138
-                Width = 320
-                Height = 144
-                Caption = 'DMARC'
-                TabOrder = 6
-                Anchors = [akLeft, akTop, akRight]
-                object LabelDmarcPolicy: TLabel
-                  Left = 12
-                  Top = 28
-                  Caption = #1055#1086#1083#1080#1090#1080#1082#1072
-                end
-                object DmarcPolicy: TComboBox
-                  Left = 110
-                  Top = 24
-                  Width = 190
-                  Height = 23
-                  Style = csDropDownList
-                  ItemIndex = 0
-                  TabOrder = 0
-                  Text = 'none - '#1090#1086#1083#1100#1082#1086' '#1086#1090#1095#1105#1090#1099
-                  Anchors = [akLeft, akTop, akRight]
-                  OnSelect = DmarcChange
-                  Items.Strings = (
-                    'none - '#1090#1086#1083#1100#1082#1086' '#1086#1090#1095#1105#1090#1099
-                    'quarantine - '#1074' '#1089#1087#1072#1084
-                    'reject - '#1086#1090#1082#1083#1086#1085#1103#1090#1100)
-                end
-                object LabelDmarcRua: TLabel
-                  Left = 12
-                  Top = 60
-                  Caption = #1054#1090#1095#1105#1090#1099' (rua)'
-                end
-                object DmarcRua: TEdit
-                  Left = 110
-                  Top = 56
-                  Width = 190
-                  Height = 23
-                  TabOrder = 1
-                  TextHint = 'dmarc@'#1074#1072#1096'-'#1076#1086#1084#1077#1085
-                  Anchors = [akLeft, akTop, akRight]
-                  OnChange = DmarcChange
-                end
-                object LabelDmarcPct: TLabel
-                  Left = 12
-                  Top = 92
-                  Caption = #1055#1088#1086#1094#1077#1085#1090' (pct)'
-                end
-                object DmarcPct: TEdit
-                  Left = 110
-                  Top = 88
-                  Width = 60
-                  Height = 23
-                  NumbersOnly = True
-                  TabOrder = 2
-                  Text = '100'
-                  OnChange = DmarcChange
-                end
-                object DmarcStrict: TCheckBox
-                  Left = 12
-                  Top = 118
-                  Width = 300
-                  Height = 17
-                  Caption = #1057#1090#1088#1086#1075#1086#1077' '#1074#1099#1088#1072#1074#1085#1080#1074#1072#1085#1080#1077' (adkim=s, aspf=s)'
-                  TabOrder = 3
-                  OnClick = DmarcChange
-                end
-              end
-              object DkimDnsGroup: TGroupBox
-                Left = 8
-                Top = 290
-                Width = 664
-                Height = 100
-                Anchors = [akLeft, akTop, akRight, akBottom]
-                Caption = 'DNS-'#1079#1072#1087#1080#1089#1080' '#1080' '#1087#1088#1086#1074#1077#1088#1082#1072
-                TabOrder = 7
-                object DkimDnsMemo: TMemo
-                  AlignWithMargins = True
-                  Left = 5
-                  Top = 20
-                  Width = 662
-                  Height = 101
-                  Align = alClient
-                  Font.Charset = DEFAULT_CHARSET
-                  Font.Color = clWindowText
-                  Font.Height = -12
-                  Font.Name = 'Consolas'
-                  Font.Style = []
-                  ParentFont = False
-                  ReadOnly = True
-                  ScrollBars = ssBoth
-                  TabOrder = 0
-                  WordWrap = False
                 end
               end
             end

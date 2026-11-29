@@ -50,24 +50,14 @@ SMTP аккаунты	SMTP accounts
 Выгрузить	Export
 С URL	From URL
 Подписывать письма DKIM	Sign messages with DKIM
-Сохранённые ключи	Saved keys
-Удалить ключ	Delete key
 Домен	Domain
 Селектор	Selector
 Длина ключа	Key length
-Создать ключ	Create key
 Сохранить	Save
-Проверить	Check
-Закрытый ключ (PEM)	Private key (PEM)
 Политика	Policy
 none - только отчёты	none - reports only
 quarantine - в спам	quarantine - to spam
 reject - отклонять	reject - refuse
-Отчёты (rua)	Reports (rua)
-dmarc@ваш-домен	dmarc@your-domain
-Процент (pct)	Percent (pct)
-Строгое выравнивание (adkim=s, aspf=s)	Strict alignment (adkim=s, aspf=s)
-DNS-записи и проверка	DNS records and check
 Журнал	Log
 Фильтры	Filters
 Показать	Show
@@ -337,41 +327,9 @@ test@test.ru;Иван Иванов	test@example.com;John Smith
 Ошибка в DateTimer	Error in DateTimer
 Вы уверены, что хотите очистить все фильтры?	Clear all filters?
 Подсчёт строк...	Counting lines...
-<домен>	<domain>
-<селектор>	<selector>
-Ключа нет: нажмите "Создать ключ" или вставьте свой закрытый ключ (PEM).	No key: click "Create key" or paste your private key (PEM).
 Ключ не распознан: 	Key not recognised: 
-DKIM, TXT-запись (ключ RSA 	DKIM, TXT record (RSA key 
- бит):	 bits):
-  Имя:      	  Name:     
-  Значение: 	  Value:    
-DMARC, TXT-запись:	DMARC, TXT record:
-  Имя:      _dmarc.	  Name:     _dmarc.
-  Совет: укажите адрес для отчётов (rua), например dmarc@	  Tip: set an address for reports (rua), e.g. dmarc@
-  p=none только собирает отчёты. Когда отчёты чистые, переходите на quarantine, затем на reject.	  p=none only collects reports. When the reports are clean, move to quarantine, then to reject.
-Не удалось прочитать ключ 	Cannot read the key 
-Укажите домен отправителя, например example.com	Enter the sender domain, e.g. example.com
-Заменить текущий ключ новым?	Replace the current key with a new one?
-Не удалось создать ключ: 	Cannot create the key: 
-Новый ключ создан. Нажмите "Сохранить" и добавьте записи ниже в DNS домена.	New key created. Click "Save" and add the records below to the domain DNS.
 Селектор: латинские буквы, цифры, '-', '_' или '.', например rdm1	Selector: Latin letters, digits, '-', '_' or '.', e.g. rdm1
 Не удалось сохранить ключ: 	Cannot save the key: 
-Ключ сохранён: PrivateKey\\	Key saved: PrivateKey\\
-Удалить ключ DKIM для домена 	Delete the DKIM key for 
-Ключ:  ошибка, 	Key:   error, 
-Ключ:  RSA 	Key:   RSA 
- бит, прочитан	 bits, read
-Подпись: ошибка, 	Sign:  error, 
-Подпись: не проходит проверку, 	Sign:  verification failed, 
-Подпись: тестовое письмо подписано и проверено (rsa-sha256, relaxed/relaxed)	Sign:  test message signed and verified (rsa-sha256, relaxed/relaxed)
-DNS:   укажите домен и селектор	DNS:   enter the domain and selector
- не найдена (	 not found (
-DNS DKIM:  запись есть, но без p=	DNS DKIM:  record found, but without p=
-DNS DKIM:  запись найдена, ключ совпадает	DNS DKIM:  record found, key matches
-DNS DKIM:  запись найдена, но ключ в DNS другой	DNS DKIM:  record found, but the DNS key is different
- не найдена	 not found
-DNS SPF:   не найдена (для DMARC нужна SPF или DKIM)	DNS SPF:   not found (DMARC needs SPF or DKIM)
-Проверка 	Check 
 Категория:	Category:
 Вы уверены, что хотите обнулить статистику кампании - 	Reset the statistics of campaign 
 Подсчёт оставшихся...	Counting what is left...
@@ -459,3 +417,83 @@ socks5://логин:пароль@хост:порт	socks5://login:password@host:
 Время: 	Time: 
 , скорость: 	, speed: 
  писем/мин	 messages/min
+Добавить домены	Add domains
+Создать недостающие	Create missing keys
+Проверить DNS	Check DNS
+Записи DNS	DNS records
+Поиск	Search
+DMARC для всех доменов	DMARC for all domains
+Отчёты	Reports
+Процент	Percent
+Строгое (s)	Strict (s)
+Выбранный домен	Selected domain
+Копировать имя	Copy name
+Копировать значение	Copy value
+Новый ключ	New key
+Сменить селектор	Change selector
+Вставить свой ключ	Paste own key
+Ключи DKIM	DKIM keys
+Все кампании	All campaigns
+есть	found
+нет	missing
+другой ключ	other key
+Ключ	Key
+Кампаний	Campaigns
+Проверено	Checked
+ошибка	error
+Доменов	Domains
+С ключом	With a key
+DNS в порядке	DNS OK
+Ошибка DNS	DNS errors
+Без ключа	No key
+Нет доменов. Нажмите "Добавить домены".	No domains. Click "Add domains".
+Выберите домен в таблице.	Select a domain in the table.
+Ключа нет. Нажмите "Новый ключ" или "Создать недостающие".	No key. Click "New key" or "Create missing keys".
+Ключ не читается: 	The key cannot be read: 
+Запись DKIM в DNS найдена, ключ совпадает.	The DKIM record is in DNS and the key matches.
+В DNS другой ключ: опубликуйте запись заново.	DNS has another key: publish the record again.
+Записи DKIM в DNS нет: добавьте её.	No DKIM record in DNS: add it.
+DNS ещё не проверялся.	DNS has not been checked yet.
+Кампании: 	Campaigns: 
+Создаю ключи: 	Creating keys: 
+ из 	 of 
+Создано ключей: 	Keys created: 
+, ошибок: 	, errors: 
+. Добавьте записи в DNS: кнопка "Записи DNS".	. Add the records to DNS: the "DNS records" button.
+Вставьте домены или адреса: по одному на строку или списком через запятую. Подойдут и строки аккаунтов "логин:пароль:адрес".	Paste domains or addresses: one per line or a comma-separated list. Account lines "login:password:address" work too.
+Создать ключи	Create keys
+Доменов в тексте не найдено.	No domains found in the text.
+У всех найденных доменов уже есть ключи: 	All the domains found already have keys: 
+и ещё 	and 
+Создать ключи для доменов: 	Create keys for these domains: 
+Уже с ключом (пропущены): 	Already with a key (skipped): 
+Домены без ключа в списке не найдены.	No domains without a key in the list.
+Создать ключи для доменов без ключа: 	Create keys for the domains without a key: 
+Селектор 	Selector 
+, длина 	, length 
+ бит.	 bits.
+Остановить	Stop
+Проверяю DNS: 0 из 	Checking DNS: 0 of 
+Проверяю DNS: 	Checking DNS: 
+DNS проверен: в порядке 	DNS checked: OK 
+, ошибок 	, errors 
+В списке нет доменов с ключом.	No domains with a key in the list.
+Записи для доменов: 	Records for domains: 
+. Скопированы в буфер обмена и сохранены в DnsRecords.txt.	. Copied to the clipboard and saved to DnsRecords.txt.
+Выберите строки с ключами (Shift + клик - несколько).	Select rows with keys (Shift + click for several).
+Удалить ключи DKIM: 	Delete DKIM keys: 
+Файлы ключей удаляются насовсем. Письма с этих доменов перестанут подписываться; записи в DNS удалите сами.	The key files are deleted for good. Mail from these domains will no longer be signed; remove the DNS records yourself.
+Удалено ключей: 	Keys deleted: 
+Имя записи скопировано: 	Record name copied: 
+Значение записи скопировано.	Record value copied.
+Создать новый ключ для 	Create a new key for 
+Новый селектор: 	New selector: 
+Старый ключ будет заменён. Опубликуйте новую запись DNS сразу: пока её нет, подпись писем не проходит проверку.	The old key will be replaced. Publish the new DNS record right away: until it is there, signatures fail verification.
+Новый селектор для 	New selector for 
+Селектор изменён. Опубликуйте запись DNS под новым именем.	Selector changed. Publish the DNS record under the new name.
+Свой ключ для 	Own key for 
+Вставьте закрытый ключ RSA в формате PEM (BEGIN RSA PRIVATE KEY или BEGIN PRIVATE KEY). Текущий ключ домена будет заменён.	Paste an RSA private key in PEM format (BEGIN RSA PRIVATE KEY or BEGIN PRIVATE KEY). The domain's current key will be replaced.
+Ключ сохранён: 	Key saved: 
+Домены отправителя не найдены.	No sender domains found.
+Доменов отправителя: 	Sender domains: 
+, без ключа: 	, without a key: 

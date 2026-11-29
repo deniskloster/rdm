@@ -82,7 +82,6 @@ __published:	// IDE-managed Components
 	TPageControl *PageControl1;
 	TTabSheet *TabSheet6;
 	TTabSheet *TabSheet7;
-	TTabSheet *TabSheet30;
 	TGroupBox *GroupBox20;
 	TLabel *Label61;
 	TEdit *Edit1;
@@ -128,29 +127,10 @@ __published:	// IDE-managed Components
 	TCheckBox *CheckBox25;
 	TButton *SpeedButton79;
 	TEdit *Edit60;
-	TLabel *Label32;
-	TEdit *Edit59;
-	TButton *SpeedButton75;
 	TCheckBox *CheckBox21;
-	TGroupBox *GroupBox8;
-	TRichEdit *RichEdit8;
-	TButton *SpeedButton76;
-	TLabel *LabelDkimKeys;
-	TComboBox *DkimKeyList;
-	TButton *DkimDeleteBtn;
-	TLabel *LabelDkimBits;
-	TComboBox *DkimBits;
-	TButton *DkimCheckBtn;
-	TGroupBox *DmarcGroup;
-	TLabel *LabelDmarcPolicy;
-	TComboBox *DmarcPolicy;
-	TLabel *LabelDmarcRua;
-	TEdit *DmarcRua;
-	TLabel *LabelDmarcPct;
-	TEdit *DmarcPct;
-	TCheckBox *DmarcStrict;
-	TGroupBox *DkimDnsGroup;
-	TMemo *DkimDnsMemo;
+	TGroupBox *GroupBoxDkim;
+	TLabel *DkimCampaignInfo;
+	TButton *DkimKeysBtn;
 	TTabSheet *TabSheet9;
 	TPanel *Panel17;
 	TPanel *Panel18;
@@ -250,8 +230,6 @@ __published:	// IDE-managed Components
 	TIdDecoderMIME *IdDecoderMIME1;
 	TSpeedButton *SpeedButton35;
 	TLabel *Label42;
-	TLabel *Label53;
-	TEdit *Edit35;
 	TLabel *Label7;
 	TEdit *Edit5;
 	TIdEncoderMIME *IdEncoderMIME2;
@@ -380,7 +358,6 @@ __published:	// IDE-managed Components
 	void __fastcall IdMessage1InitializeISO(System::WideChar &VHeaderEncoding, UnicodeString &VCharSet);
 	void __fastcall CheckBox24Click(TObject *Sender);
 	void __fastcall SpeedButton74Click(TObject *Sender);
-	void __fastcall SpeedButton75Click(TObject *Sender);
 	void __fastcall SpeedButton77Click(TObject *Sender);
 	void __fastcall OpenAuthAccountCanClose(TObject *Sender, bool &CanClose);
 	void __fastcall ComboBox22Select(TObject *Sender);
@@ -396,12 +373,7 @@ __published:	// IDE-managed Components
 	void __fastcall FormResize(TObject *Sender);
 	void __fastcall FormCanResize(TObject *Sender, int &NewWidth, int &NewHeight, bool &Resize);
 	void __fastcall CheckBox21Click(TObject *Sender);
-	void __fastcall SpeedButton76Click(TObject *Sender);
-	void __fastcall DkimKeyListSelect(TObject *Sender);
-	void __fastcall DkimDeleteBtnClick(TObject *Sender);
-	void __fastcall DkimCheckBtnClick(TObject *Sender);
-	void __fastcall DkimFieldsChange(TObject *Sender);
-	void __fastcall DmarcChange(TObject *Sender);
+	void __fastcall DkimKeysBtnClick(TObject *Sender);
 	void __fastcall N10Click(TObject *Sender);
 	void __fastcall StringGrid3DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
           TGridDrawState State);
@@ -451,11 +423,6 @@ __published:	// IDE-managed Components
 
 
 private:	// User declarations
-	bool dkimUiLoading;
-	void RefreshDkimKeyList(const String &select);
-	void UpdateDkimRecords();
-	void LoadDmarcOptions();
-	void SaveDmarcOptions();
 	void FitStatsGrid();
 	void FillCampaignSummaryNames();
 	void TelegramNotify(int index, int kind);
@@ -481,6 +448,8 @@ public:		// User declarations
 	// 3 - settings.
 	void ShowView(int view);
 	int CurrentView();
+	// Sender domains of the campaign on screen and how many lack a DKIM key.
+	void UpdateCampaignDkimInfo();
 	// Every 10 s from DateTimer: Telegram start, progress and finish messages.
 	void TelegramTick(int index, bool running);
 	// Message text for campaign index: 0 started, 1 progress, 2 finished.

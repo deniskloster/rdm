@@ -44,6 +44,7 @@ struct Palette {
 	TColor accent;     // selection, focus
 	TColor accentText; // text on accent
 	TColor rowAlt;     // tinted row (categories in tables)
+	TColor ok, bad, warn; // status text: done, error, needs attention
 	// template editor
 	TColor edBg, edText, gutterBg, gutterText, activeLine, selBg;
 	TColor tag, attr, value, symbol, comment, entity;
