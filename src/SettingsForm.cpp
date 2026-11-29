@@ -11,6 +11,7 @@
 #include "Lang.h"
 #include "Theme.h"
 #include "Telegram.h"
+#include "TlsPage.h"
 #include <Vcl.Clipbrd.hpp>
 #include <algorithm>
 // ---------------------------------------------------------------------------
@@ -20,10 +21,16 @@ TSettingsForm *SettingsForm;
 
 // ---------------------------------------------------------------------------
 __fastcall TSettingsForm::TSettingsForm(TComponent *Owner)
-	: TForm(Owner), FLoading(false), FClosing(false), FFilter(0), FBusy(false),
+	: TForm(Owner), FTabTls(NULL), FTlsPage(NULL), FLoading(false), FClosing(false), FFilter(0), FBusy(false),
 	FDnsThread(NULL), FDnsRunning(false) {
 	// coloured status text: keep our font colour under the VCL style
 	DkimStatus->StyleElements = TStyleElements() << seClient << seBorder;
+	// The TLS profiles tab: controls are built in code (TlsPage).
+	FTabTls = new TTabSheet(this);
+	FTabTls->PageControl = Pages;
+	FTabTls->Caption = "TLS";
+	FTabTls->BorderWidth = 4;
+	FTlsPage = new TTlsPage(this, FTabTls);
 }
 
 // ---------------------------------------------------------------------------
@@ -45,6 +52,8 @@ void TSettingsForm::RefreshTexts() {
 	FLoading = loading;
 	FillDkimGrid();
 	DkimSummary->Invalidate();
+	if (FTlsPage)
+		FTlsPage->RefreshTexts();
 }
 
 // ---------------------------------------------------------------------------
@@ -304,6 +313,8 @@ public:
 // ---------------------------------------------------------------------------
 void __fastcall TSettingsForm::FormDestroy(TObject *Sender) {
 	FClosing = true;
+	if (FTlsPage)
+		FTlsPage->Shutdown();
 	if (FDnsThread) {
 		FDnsThread->Terminate();
 		FDnsThread->WaitFor();
@@ -316,6 +327,8 @@ void __fastcall TSettingsForm::FormDestroy(TObject *Sender) {
 void __fastcall TSettingsForm::PagesChange(TObject *Sender) {
 	if (Pages->ActivePage == TabDkim && !FBusy)
 		LoadDkim();
+	if (Pages->ActivePage == FTabTls && FTlsPage)
+		FTlsPage->Load();
 }
 
 // ---------------------------------------------------------------------------

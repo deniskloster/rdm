@@ -6,7 +6,6 @@
 #include "Unit1.h"
 #include "Unit24.h"
 #include "httpsend.hpp"
-#include "ssl_openssl.hpp"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"

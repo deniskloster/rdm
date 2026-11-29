@@ -19,6 +19,8 @@
 #include <vector>
 #include "DkimStore.h"
 
+class TTlsPage;
+
 class TSettingsForm : public TForm {
 __published:
 	TPageControl *Pages;
@@ -107,6 +109,8 @@ __published:
 	void __fastcall TgTestClick(TObject *Sender);
 
 private:
+	TTabSheet *FTabTls;
+	TTlsPage *FTlsPage;
 	bool FLoading;
 	bool FClosing;
 	// DKIM tab: every row, the rows shown (indexes into FRows), the summary
@@ -141,6 +145,8 @@ public:
 	void ShowPage(int index);
 	// Fills the texts set from code (after a language change).
 	void RefreshTexts();
+	TTlsPage *TlsPage() { return FTlsPage; }
+	TTabSheet *TlsSheet() { return FTabTls; }
 	// Opens the DKIM tab with the domains of one campaign (empty = all).
 	void ShowDkim(const String &campaign);
 	// Called by the DNS check thread on the UI thread.

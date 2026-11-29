@@ -41,6 +41,8 @@ USEFORM("Unit24.cpp", Form24);
 #include "Telegram.h"
 #include "SettingsForm.h"
 #include "DkimStore.h"
+#include "SmtpTls.h"
+#include "TlsStore.h"
 #include <vector>
 #include <functional>
 #include <unordered_set>
@@ -201,6 +203,9 @@ typedef struct {
 	bool DynLoadUserMacros;
 	bool deleteAcc;
 	bool sound;
+	// TLS profile of the campaign (shared by all its threads).
+	std::shared_ptr<tlscore::Context> tls;
+	String tlsProfileName;
 } ThreadData;
 
 typedef struct {
@@ -2376,7 +2381,7 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 	FormatSettings.ShortTimeFormat = "HH:MM:SS";
 	FormatSettings.LongTimeFormat = "HH:MM:SS";
 	bool useEhlo = true;
-	bool ssl;
+	bool ssl = false;
 	String smtpServer, smtpServerParams[6];
 	TStringList *tempList = new TStringList;
 	int find;
@@ -2516,57 +2521,39 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 
 		while (1) {
 			cmd = "";
-			tcp->CloseSocket(); // Закрывыем сокс
-			tcp->SSLDoShutdown(); // закрываем ssl
-			WriteLog(td->IndexCompany, td->nameCompany,
-				tr("Соединяемся с сервером"));
-			tcp->Connect(smtpHost, smtpPort); // подключаемся к серваку
-			if (tcp->LastError > 0)
-				break;
-			if (ssl == true) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поднимаем ssl соединение"));
-				tcp->SSLDoConnect(); // поднимаем ssl соединение
-			}
-			if (tcp->LastError > 0)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Подключено"));
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-
 			if (td->UseAuth == false) {
 				td->indexHeloEhlo = td->heloEhloIndex;
 			}
-
-			if (td->indexHeloEhlo > 0) {
-				if (td->indexHeloEhlo == 2) {
-					cmd = "EHLO " + HeloName;
+			{
+				// Connect, TLS ("SSL: Да"), greeting, EHLO/HELO and STARTTLS
+				// by the campaign's TLS profile; every step goes to the log.
+				SmtpOpenParams sp;
+				sp.tcp = tcp;
+				sp.tls = td->tls;
+				sp.host = smtpHost;
+				sp.port = smtpPort;
+				sp.implicitTls = ssl;
+				sp.heloMode = td->indexHeloEhlo;
+				sp.heloName = HeloName;
+				// A client certificate only when we are the sending server (MX).
+				sp.certName = td->UseAuth ? String() : HeloName;
+				sp.proxyKey = td->UseProxy ? ProxyHost + ":" + ProxyPort : String();
+				sp.timeout = td->timeout;
+				sp.verbose = true;
+				int company = td->IndexCompany;
+				String companyName = td->nameCompany;
+				sp.log = [company, companyName](const String &text) {
+					WriteLog(company, companyName, text);
+				};
+				SmtpOpenInfo si;
+				if (SmtpOpen(sp, si, cmd) != SmtpOpenOk)
+					break;
+				if (si.encrypted)
 					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Клиент: ") + cmd);
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvPacket(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 250)
-						break;
+						tr("Профиль TLS: ") + td->tlsProfileName);
+				else
 					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Сервер: ") + cmd);
-				}
-				if (td->indexHeloEhlo == 1) {
-					cmd = "HELO " + HeloName;
-					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Клиент: ") + cmd);
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 250)
-						break;
-					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Сервер: ") + cmd);
-				}
+						tr("Соединение без шифрования"));
 			}
 			if (td->UseAuth == true) {
 				// AUTH LOGIN
@@ -2704,6 +2691,11 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			}
 		}
 	}
+	catch (Exception &e) {
+		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + e.Message);
+		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
+			e.Message);
+	}
 	catch (System::Sysutils::Exception * ex) {
 		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + ex->Message);
 		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
@@ -2790,7 +2782,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 	String temp;
 	String cmd;
 	bool useEhlo = true;
-	bool ssl;
+	bool ssl = false;
 	bool errorConnect = false;
 	bool errorSend = false;
 	String smtpServer, smtpServerParams[6];
@@ -3120,53 +3112,41 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 				// errorSend = false;
 				// SleepEx(1000,false);
 
-				tcp->CloseSocket(); // Закрывыем сокс
-				tcp->SSLDoShutdown(); // закрываем ssl
-
-				tcp->Connect(smtpHost, smtpPort); // подключаемся к серваку
-				if (tcp->LastError > 0)
-					break;
-				if (ssl == true) {
-					tcp->SSLDoConnect(); // поднимаем ssl соединение
-					if (tcp->LastError > 0)
-						break;
-				}
-				else {
-					//
-				}
-				errorIndex = "0x026";
-
-				errorConnect = false;
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
 				if (td->UseAuth == false) {
 					td->indexHeloEhlo = td->heloEhloIndex;
 				}
+				{
+					// Connect, TLS ("SSL: Да"), greeting, EHLO/HELO and STARTTLS
+					// by the campaign's TLS profile (SmtpTls). A connect error is
+					// retried; a TLS rule or SMTP error is a send error.
+					SmtpOpenParams sp;
+					sp.tcp = tcp;
+					sp.tls = td->tls;
+					sp.host = smtpHost;
+					sp.port = smtpPort;
+					sp.implicitTls = ssl;
+					sp.heloMode = td->indexHeloEhlo;
+					sp.heloName = HeloName;
+					sp.certName = td->UseAuth ? String() : HeloName;
+					sp.proxyKey = td->UseProxy ? ProxyHost + ":" + ProxyPort :
+						String();
+					sp.timeout = td->timeout;
+					int company = td->IndexCompany;
+					String companyName = td->nameCompany;
+					sp.log = [company, companyName](const String &text) {
+						WriteLog(company, companyName, text);
+					};
+					SmtpOpenInfo si;
+					SmtpOpenResult opened = SmtpOpen(sp, si, cmd);
+					if (SmtpErrorIsConnect(opened))
+						break;
+					errorIndex = "0x026";
+					errorConnect = false;
+					if (opened != SmtpOpenOk)
+						break;
+				}
 				errorIndex = "0x027";
 				timeOut = Now().CurrentTime();
-				if (td->indexHeloEhlo > 0) {
-					if (td->indexHeloEhlo == 2) {
-						cmd = "EHLO " + HeloName;
-						tcp->SendString(cmd + CRLF);
-						cmd = tcp->RecvPacket(td->timeout);
-						if (tcp->LastError > 0)
-							break;
-						if (SMTPResultDecode(cmd) != 250)
-							break;
-
-					}
-					if (td->indexHeloEhlo == 1) {
-						cmd = "HELO " + HeloName;
-						tcp->SendString(cmd + CRLF);
-						cmd = tcp->RecvString(td->timeout);
-						if (tcp->LastError > 0)
-							break;
-						if (SMTPResultDecode(cmd) != 250)
-							break;
-
-					}
-				}
 				errorIndex = "0x028";
 				if (td->UseAuth == true) {
 					// AUTH LOGIN
@@ -3653,6 +3633,14 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			td->TOBCCDo = td->TOBCCOt;
 
 		td->nameCompany = Form1->companies[Form1->nowIndexCompany];
+		{
+			// TLS profile of the campaign ([TLS] Profile, empty = default).
+			String tlsError;
+			td->tls = tlsstore::ContextFor(Form1->Ini->ReadString("TLS",
+				"Profile", ""), td->tlsProfileName, tlsError);
+			if (h == 0 && !tlsError.IsEmpty())
+				WriteLog(i, td->nameCompany, tr("Профиль TLS: ") + tlsError);
+		}
 		td->MessageOfAllTime = Form1->Ini->ReadInteger("Message", "AllTime", 0);
 		temp->Clear();
 		tempInt = 0;
@@ -3715,8 +3703,12 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		else {
 			td->ThreadsCount = StrToInt(Form1->Edit8->Text);
 		};
-		td->SelectMx = Form1->ComboBox13->Items->operator[]
-			(Form1->ComboBox13->ItemIndex); // поменять
+		// An empty MX list (SMTP accounts need none) used to throw here and
+		// silently stop "Test".
+		td->SelectMx = Form1->ComboBox13->ItemIndex >= 0 &&
+			Form1->ComboBox13->ItemIndex < Form1->ComboBox13->Items->Count ?
+			Form1->ComboBox13->Items->operator[](Form1->ComboBox13->ItemIndex) :
+			String();
 		// Имя получателя
 		if (Form1->CheckBox1->Checked == true) {
 			td->tHeaderSettings.tRandomFromName = true;
@@ -5235,6 +5227,7 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 				companies[i] + "\\Options\\Options.ini");
 			LoadVCL(i);
 			UpdateCampaignDkimInfo();
+			FillTlsProfiles();
 			// Memo1->Clear();
 			// ReleaseMutex(hMutex[0]);
 			break;
@@ -8263,6 +8256,7 @@ void TForm1::FillCampaignSummaryNames() {
 
 void TForm1::ApplyLanguage() {
 	SetStatsLabels();
+	FillTlsProfiles();
 	if (StringGrid3->Visible)
 		FillCampaignSummaryNames();
 	ShowChangeLog();
@@ -8401,8 +8395,10 @@ void TForm1::ShowView(int view) {
 		SettingsForm->Parent = this;
 		SettingsForm->Align = alClient;
 	}
-	if (view == 0)
+	if (view == 0) {
 		UpdateCampaignDkimInfo();
+		FillTlsProfiles();
+	}
 	PageControl2->Visible = view == 0;
 	StringGrid3->Visible = view == 1;
 	if (view == 1)
@@ -8416,6 +8412,43 @@ void TForm1::ShowView(int view) {
 }
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// "TLS profile" of the campaign: "Default (<name>)" first, then every profile.
+void TForm1::FillTlsProfiles() {
+	std::vector<tlsprofile::Profile> list = tlsstore::List();
+	String def = tlsstore::DefaultId();
+	String current = Ini ? Ini->ReadString("TLS", "Profile", "") : String();
+	String defName;
+	for (size_t k = 0; k < list.size(); k++)
+		if (tlsstore::FromU8(list[k].id) == def)
+			defName = tlsstore::FromU8(list[k].name);
+	tlsProfileIds.clear();
+	int selected = 0;
+	TlsProfileBox->Items->BeginUpdate();
+	try {
+		TlsProfileBox->Items->Clear();
+		TlsProfileBox->Items->Add(tr("По умолчанию") + " (" + defName + ")");
+		for (size_t k = 0; k < list.size(); k++) {
+			String id = tlsstore::FromU8(list[k].id);
+			tlsProfileIds.push_back(id);
+			TlsProfileBox->Items->Add(tlsstore::FromU8(list[k].name));
+			if (id == current)
+				selected = (int)k + 1;
+		}
+	}
+	__finally {
+		TlsProfileBox->Items->EndUpdate();
+	}
+	TlsProfileBox->ItemIndex = selected;
+}
+// ---------------------------------------------------------------------------
+void __fastcall TForm1::TlsProfileBoxSelect(TObject *Sender) {
+	if (!Ini)
+		return;
+	int i = TlsProfileBox->ItemIndex;
+	Ini->WriteString("TLS", "Profile", i > 0 && i <= (int)tlsProfileIds.size() ?
+		tlsProfileIds[i - 1] : String());
+}
 void TForm1::UpdateCampaignDkimInfo() {
 	if (nowIndexCompany < 0) {
 		DkimCampaignInfo->Caption = "";

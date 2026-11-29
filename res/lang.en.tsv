@@ -497,3 +497,106 @@ DNS проверен: в порядке 	DNS checked: OK
 Домены отправителя не найдены.	No sender domains found.
 Доменов отправителя: 	Sender domains: 
 , без ключа: 	, without a key: 
+ - изменён: отпечаток может отличаться от настоящего сервера	 - changed: the fingerprint may differ from the real server
+ - точная копия настоящего сервера	 - an exact copy of the real server
+), отправляем без шифрования	), sending without encryption
+ALPN (через запятую)	ALPN (comma-separated)
+STARTTLS (сервер без «SSL: Да»)	STARTTLS (server without “SSL: Yes”)
+STARTTLS не удался (	STARTTLS failed (
+STARTTLS не удался: 	STARTTLS failed: 
+STARTTLS требует EHLO, а выбран HELO	STARTTLS needs EHLO, but HELO is selected
+TLS не поднялся: 	TLS failed: 
+TLS недоступен	TLS is not available
+Алгоритмы подписи	Signature algorithms
+Без шифрования	Without encryption
+Билет сессии (session_ticket)	Session ticket (session_ticket)
+в порядке	fine
+Версия TLS: от	TLS version: from
+Выдан	Issued by
+Группы (обмен ключами)	Groups (key exchange)
+Группы и подписи	Groups and signatures
+Действует до	Valid until
+до	to
+Дополнение до 512 байт (padding)	Pad to 512 bytes (padding)
+Если шифрование не поднялось — отправить без него	If encryption fails, send without it
+Запрос OCSP (status_request)	Ask for OCSP (status_request)
+Из файла (PEM)	From a file (PEM)
+Имя сервера (SNI)	Server name (SNI)
+Имя сервера, к которому подключаемся	The name of the server we connect to
+Кампаний с ним: 	Campaigns using it: 
+Кампаний с профилем: 	Campaigns with this profile: 
+ключ	key
+Ключ сразу	Key share
+Копия	Copy
+Копия профиля	Copy of the profile
+Максимальный фрагмент	Max fragment length
+Название	Name
+Название:	Name:
+Не отправлять	Do not send
+Не проверять (как почтовые серверы)	Do not check (like mail servers)
+Не сохранено: 	Not saved: 
+Нельзя удалить последний профиль.	The last profile cannot be deleted.
+Ничего	None
+Новый профиль	New profile
+Обзор...	Browse...
+Они перейдут на профиль по умолчанию.	They will switch to the default profile.
+Организация	Organization
+Основан на пресете	Based on the preset
+Основное	Main
+Ответ сервера	Server reply
+Отправленное приветствие	Hello sent
+Переименовать профиль	Rename the profile
+Перемешивать каждый раз	Shuffle every time
+по умолчанию	default
+По умолчанию	Default
+По умолчанию OpenSSL	OpenSSL default
+Повторять сессии	Resume sessions
+Подключение: ошибка	Connection: failed
+Подключение: успешно	Connection: done
+Пресет	Preset
+Проверить	Check
+Проверка	Check
+Проверка сертификата	Certificate check
+Проверяем...	Checking...
+Проверять цепочку и имя	Check the chain and the name
+Профили	Profiles
+Профиль TLS	TLS profile
+Профиль TLS: 	TLS profile: 
+Расширения и сессии	Extensions and sessions
+Самоподписанный	Self-signed
+Самоподписанный сертификат выпускается на имя из EHLO и отправляется, только если сервер его просит.	A self-signed certificate is made for the EHLO name and is sent only when the server asks for it.
+Сбросить к пресету	Reset to the preset
+Своё значение	Own value
+Свой профиль	Own profile
+Сервер	Server
+сервер не поддерживает STARTTLS	the server does not support STARTTLS
+сервер ответил на STARTTLS: 	the server answered STARTTLS: 
+Сертификат клиента	Client certificate
+Сертификат сервера	Server certificate
+Сертификаты	Certificates
+Сессий в памяти	Sessions kept
+сессия повторена	session resumed
+Сжатие сертификатов (zlib, zstd)	Certificate compression (zlib, zstd)
+Совместимый	Compatible
+Соединение без шифрования	Connection without encryption
+Сохранено	Saved
+Способ	Mode
+Сразу TLS (порт 465)	TLS right away (port 465)
+Срок, дней	Valid, days
+Срок, минут	Keep, minutes
+Страна (2 буквы)	Country (2 letters)
+Строгий	Strict
+Тип ключа	Key type
+Только с шифрованием	Only with encryption
+Удалить профиль	Delete the profile
+Уровень безопасности OpenSSL	OpenSSL security level
+Файл	File
+Шифрование	Encryption
+Шифровать, если сервер предлагает	Encrypt when the server offers it
+Шифры	Ciphers
+Шифры TLS 1.2 и ниже	TLS 1.2 and older ciphers
+Шифры TLS 1.3	TLS 1.3 ciphers
+Сессия	Session
+повторена	resumed
+новая	new
+сервер прислал данные до начала TLS	the server sent data before TLS started

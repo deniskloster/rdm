@@ -9,7 +9,6 @@
 #include <System.IniFiles.hpp>
 #include "httpsend.hpp"
 #include "blcksock.hpp"
-#include "ssl_openssl.hpp"
 #include "Telegram.h"
 
 #pragma package(smart_init)

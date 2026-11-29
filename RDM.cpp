@@ -11,6 +11,8 @@
 #include "src\Theme.h"
 #include "src\Lang.h"
 #include "src\UiShots.h"
+#include "src\TlsSocket.h"
+#include "src\TlsStore.h"
 USEFORM("src\\Unit22.cpp", Form22);
 USEFORM("src\\Unit24.cpp", Form24);
 USEFORM("src\\Unit23.cpp", Form23);
@@ -37,9 +39,9 @@ USEFORM("src\\SettingsForm.cpp", SettingsForm);
 //---------------------------------------------------------------------------
 int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 {
-	// OpenSSL (libeay32.dll / ssleay32.dll) is loaded by name at runtime. Restrict the
-	// DLL search to the application directory and System32 so a DLL planted in the
-	// current directory or on PATH can never be picked up instead.
+	// OpenSSL 3 (libcrypto-3-x64.dll / libssl-3-x64.dll) is loaded by full path from
+	// the program folder (TlsCore). Restrict the DLL search to the application
+	// directory and System32 anyway, so no other DLL can be planted.
 	typedef BOOL (WINAPI *TSetDefaultDllDirectories)(DWORD);
 	TSetDefaultDllDirectories setDefaultDllDirectories = (TSetDefaultDllDirectories)
 		GetProcAddress(GetModuleHandle(TEXT("kernel32.dll")), "SetDefaultDllDirectories");
@@ -54,6 +56,11 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 		theme::Init();
 		// English or Russian (Options.ini [View] Language, English by default).
 		i18n::Init();
+		// OpenSSL 3 for every TLS connection (SMTP, Telegram, HTTPS downloads).
+		String tlsError;
+		tlssocket::Init(tlsError);
+		// First start of 3.6: the default TLS profile "Postfix 3.10 (Debian 13)".
+		tlsstore::EnsureDefault();
 		// Form1 is created first, so it becomes the main form. Its constructor
 		// does not touch other forms; the dialogs are created right after it.
 		Application->CreateForm(__classid(TForm1), &Form1);

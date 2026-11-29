@@ -13,6 +13,7 @@
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.CheckLst.hpp>
 #include <IniFiles.hpp>
+#include <vector>
 #include <Vcl.Menus.hpp>
 #include <Vcl.Dialogs.hpp>
 #include <Vcl.ImgList.hpp>
@@ -107,6 +108,8 @@ __published:	// IDE-managed Components
 	TComboBox *ComboBox22;
 	TButton *SpeedButton74;
 	TCheckBox *CheckBox14;
+	TLabel *TlsProfileLabel;
+	TComboBox *TlsProfileBox;
 	TGroupBox *GroupBox5;
 	TGroupBox *GroupBox4;
 	TPanel *Panel13;
@@ -361,6 +364,7 @@ __published:	// IDE-managed Components
 	void __fastcall SpeedButton77Click(TObject *Sender);
 	void __fastcall OpenAuthAccountCanClose(TObject *Sender, bool &CanClose);
 	void __fastcall ComboBox22Select(TObject *Sender);
+	void __fastcall TlsProfileBoxSelect(TObject *Sender);
 	void __fastcall CheckBox25Click(TObject *Sender);
 	void __fastcall Edit60Change(TObject *Sender);
 	void __fastcall SpeedButton78Click(TObject *Sender);
@@ -450,6 +454,9 @@ public:		// User declarations
 	int CurrentView();
 	// Sender domains of the campaign on screen and how many lack a DKIM key.
 	void UpdateCampaignDkimInfo();
+	// "TLS profile" of the campaign (Connection tab): default + all profiles.
+	void FillTlsProfiles();
+	std::vector<String> tlsProfileIds;
 	// Every 10 s from DateTimer: Telegram start, progress and finish messages.
 	void TelegramTick(int index, bool running);
 	// Message text for campaign index: 0 started, 1 progress, 2 finished.

@@ -1,5 +1,13 @@
 # What's new in RDM
 
+## 3.6.0 — 2026-11-30
+- STARTTLS encryption: mail goes encrypted both through SMTP accounts and directly to MX. When a server cannot encrypt the connection, the message is sent without encryption (like a real Postfix) and the reason goes to the log.
+- TLS profiles: Settings, the "TLS" tab. The presets repeat a real Postfix from Debian 13, Ubuntu 24.04 and Debian 12, with the same JA3 and JA4 fingerprints. There are also "Compatible" (old servers) and "Strict" (encryption only, certificate checked).
+- Everything in a profile can be changed: TLS versions, ciphers and their order, groups and key shares, signature algorithms, SNI, extensions, session resumption, shuffling on every connection, the server certificate check, a client certificate. The JA3 and JA4 fingerprint is shown right away.
+- "Check" on the profile tab connects to a server without sending mail and shows the version, cipher, certificate and fingerprint.
+- A campaign picks its TLS profile on the "Connection" tab; by default it uses the shared default profile.
+- Encryption runs on OpenSSL 3.5 instead of the outdated OpenSSL 1.0.2, Telegram and HTTPS downloads too.
+
 ## 3.5.0 — 2026-11-29
 - DKIM keys of all domains in one place: Settings, the "DKIM" tab. A summary at the top shows how many domains there are, with a key, with DNS in order, with DNS errors and without a key; clicking a number shows those domains.
 - Keys are created for many domains at once: paste a list of domains or addresses, or click "Create missing keys" to make keys for every sender domain of the campaigns.

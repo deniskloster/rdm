@@ -28,8 +28,19 @@ Telegram notifications go online) and stores all its data next to the executable
   `OR` (random choice) and user-defined macros. `GET(url)` inserts the response
   of an HTTP GET request made at send time.
 - **Delivery.** Direct-to-MX delivery (DNS MX lookup) or SMTP with
-  `AUTH LOGIN` / `AUTH PLAIN`, SMTP over SSL/TLS (OpenSSL), and SOCKS proxy
-  rotation.
+  `AUTH LOGIN` / `AUTH PLAIN`, STARTTLS or TLS right away (port 465), and SOCKS
+  proxy rotation. When a server cannot encrypt, the message goes without
+  encryption (like Postfix with `smtp_tls_security_level = may`) and the log
+  says why.
+- **TLS profiles** (Settings → TLS) on OpenSSL 3.5: TLS versions, ciphers and
+  their order, groups and key shares (including X25519MLKEM768), signature
+  algorithms, SNI, extensions, session resumption, per-connection shuffling,
+  server certificate check (Windows chain + name) and a client certificate.
+  Presets repeat the ClientHello of a stock Postfix in Debian 13, Ubuntu 24.04
+  and Debian 12 (same JA3 and JA4, checked against captures of the real
+  servers), plus "Compatible" and "Strict". The JA3/JA4 of a profile is shown
+  as it is edited, and "Check" connects to a server without sending mail. Each
+  campaign picks a profile on its Connection tab.
 - **DKIM signing** per RFC 6376: `rsa-sha256`, `relaxed/relaxed`, signed over
   the exact bytes sent (CRLF line endings, SMTP dot-stuffing). Uses Windows
   CNG, not OpenSSL.
@@ -62,6 +73,8 @@ Telegram notifications go online) and stores all its data next to the executable
   version in the chosen language.
 
 ![Settings → DKIM, light theme: keys of all domains, DNS state and DMARC](assets/screenshots/settings.png)
+
+![Settings → TLS, dark theme: the default profile copies a stock Postfix 3.10 (Debian 13), with its JA3 and JA4](assets/screenshots/settings-tls.png)
 
 ## Requirements
 
@@ -104,20 +117,39 @@ Manager) or from [TurboPack/SynEdit](https://github.com/TurboPack/SynEdit).
 
 ### Output
 
-After the build, `Win64\<Config>\` contains `RDM.exe` and the two OpenSSL
-libraries (`libeay32.dll`, `ssleay32.dll`). A post-build step copies the
-libraries there. To install RDM, copy these three files to any folder.
+After the build, `Win64\<Config>\` contains `RDM.exe` and the two OpenSSL 3
+libraries (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`). A post-build step copies
+the libraries there. To install RDM, copy these three files to any folder.
 
 ## Running
 
 1. Start `RDM.exe`. The main window opens with the campaign tree.
 2. The program keeps its data in the folder where `RDM.exe` lives:
    `Categories\` holds campaigns, messages, headers, recipient bases, filters
-   and statistics, `PrivateKey\` the DKIM keys, and `Options.ini` the window,
-   UI and DMARC settings. Back up the folder to back up everything. Running
+   and statistics, `PrivateKey\` the DKIM keys, `Tls\` the TLS profiles, and
+   `Options.ini` the window, UI and DMARC settings. Back up the folder to back up everything. Running
    from a write-protected location such as `Program Files` is not supported.
-3. Keep `libeay32.dll` and `ssleay32.dll` next to `RDM.exe`. Without them
-   SMTP over SSL is unavailable.
+3. Keep `libcrypto-3-x64.dll` and `libssl-3-x64.dll` next to `RDM.exe`.
+   Without them TLS (SMTP, Telegram, HTTPS) is unavailable.
+
+### TLS profiles
+
+1. Settings → **TLS** lists the profiles; the star marks the default one. On
+   the first start RDM creates "Postfix 3.10 (Debian 13)" and makes it the
+   default.
+2. **Create** makes a profile from a preset; **Copy**, **Rename**, **Delete**
+   and **Default** do what they say. Every change is saved at once; a profile
+   that cannot work (for example, no cipher left for a TLS version) is not
+   saved and the reason is shown.
+3. The tabs of a profile: **Main** (STARTTLS rule, plain-text retry, TLS
+   versions, OpenSSL security level, SNI, server certificate check),
+   **Ciphers**, **Groups and signatures** (order, on/off, key shares,
+   shuffling), **Extensions and sessions**, **Certificates** (client
+   certificate) and **Check**.
+4. The JA3/JA4 under the editor is the fingerprint of the hello the profile
+   sends. The extension order is fixed by OpenSSL.
+5. A campaign uses the default profile unless another one is chosen on its
+   Connection tab.
 
 ### DKIM and DMARC
 
@@ -164,8 +196,11 @@ RDMData.rc         links res/ into the exe
 res/               lang.en.tsv (Russian -> English), changelog.en.md / changelog.ru.md
 src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main window),
                    SettingsForm.* (settings), Lang.* (translation), Telegram.*,
-                   Dkim.* (DKIM/DMARC), DkimStore.* (keys of all domains), BaseTools.* (recipient base operations), Theme.*
-tests/             DKIM self-test, dkimpy verifier, i18n_check.py (translation check)
+                   Dkim.* (DKIM/DMARC), DkimStore.* (keys of all domains), BaseTools.* (recipient base operations), Theme.*,
+                   TlsHello.* (ClientHello, JA3/JA4), TlsProfile.* (profiles, presets), TlsCore.* (OpenSSL 3),
+                   TlsSocket.* (Synapse TLS plugin), TlsStore.* (profile files), SmtpTls.* (STARTTLS), TlsPage.* (TLS tab)
+tests/             DKIM and TLS self-tests, dkimpy verifier, i18n_check.py (translation check),
+                   tls_vectors/ (ClientHello captures of stock Postfix)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots
 ```
@@ -176,9 +211,8 @@ assets/            screenshots
 - **HTML preview** shows the message source as plain text. The old
   Internet Explorer `TWebBrowser` control was replaced, and a `TEdgeBrowser`
   (WebView2) preview has not been implemented yet.
-- **OpenSSL 1.0.2u** has been end-of-life since 2019. The bundled Synapse
-  release only supports the 1.0.x API, so moving to OpenSSL 3 means upgrading
-  Synapse first.
+- **TLS extension order** comes from OpenSSL and cannot be changed; GREASE
+  and extension shuffling are not available.
 - The UI is Russian only, and strings built in C++ code require the Windows
   1251 code page (see [Requirements](#requirements)).
 
@@ -204,5 +238,6 @@ Third-party components keep their own licenses:
 |-----------|---------|
 | [Ararat Synapse](http://www.ararat.cz/synapse/) | Modified BSD |
 | [TurboPack SynEdit](https://github.com/TurboPack/SynEdit) | MPL 1.1 / LGPL 2.1+ |
-| [OpenSSL 1.0.2u](https://www.openssl.org/) (binaries from [IndySockets/OpenSSL-Binaries](https://github.com/IndySockets/OpenSSL-Binaries)) | OpenSSL / SSLeay |
+| [OpenSSL 3.5.9](https://openssl-library.org/) (built from source, see third_party/README.md) | Apache-2.0 |
+| [zlib 1.4](https://zlib.net/), [zstd 1.6.0](https://facebook.github.io/zstd/) (linked into the OpenSSL DLLs) | zlib, BSD |
 | VCL, RTL, Indy (part of RAD Studio) | Embarcadero RAD Studio license |

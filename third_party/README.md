@@ -6,9 +6,9 @@ own license.
 
 | Directory | Component | Version | License |
 |-----------|-----------|---------|---------|
-| `synapse/` | [Ararat Synapse](http://www.ararat.cz/synapse/) TCP/IP library by Lukas Gebauer (sockets, HTTP, SSL via OpenSSL) | Release 38 | Modified BSD (see the header of each `.pas` file) |
+| `synapse/` | [Ararat Synapse](http://www.ararat.cz/synapse/) TCP/IP library by Lukas Gebauer (sockets, HTTP); `ssl_openssl*.pas` removed (RDM patch: TLS plugin is `src/TlsSocket.cpp`) | Release 38 | Modified BSD (see the header of each `.pas` file) |
 | `synedit/` | [TurboPack SynEdit](https://github.com/TurboPack/SynEdit) syntax-highlighting editor | `master`, snapshot of 2026-03-30 | MPL 1.1 or LGPL 2.1+ (`synedit/LICENSE`); file headers also allow GPL 2+ |
-| `openssl/win64/` | OpenSSL 1.0.2u Win64 DLLs (`libeay32.dll`, `ssleay32.dll`), prebuilt by the [Indy project](https://github.com/IndySockets/OpenSSL-Binaries). Used by Synapse for SMTP over SSL/TLS; DKIM uses Windows CNG instead | 1.0.2u | OpenSSL / SSLeay license (`openssl/LICENSE.txt`) |
+| `openssl/win64/` | OpenSSL 3.5.9 Win64 DLLs (`libcrypto-3-x64.dll`, `libssl-3-x64.dll`), built from the official source with static zlib and zstd (see below). Used by `src/TlsCore.cpp` for every TLS connection (SMTP, Telegram, HTTPS); DKIM uses Windows CNG instead | 3.5.9 | Apache-2.0 (`openssl/LICENSE.txt`); zlib (`openssl/LICENSE-zlib.txt`); zstd BSD (`openssl/LICENSE-zstd.txt`) |
 
 ## Local changes
 
@@ -42,15 +42,41 @@ editors are not needed to build RDM.
 
 ### OpenSSL
 
-Only the DLLs are vendored; no C++ code includes OpenSSL headers.
-The DLLs are byte-identical to `openssl-1.0.2u-x64_86-win64.zip` from
-IndySockets/OpenSSL-Binaries. `openssl/win64/HashInfo.txt` lists their hashes:
+Only the DLLs are vendored; no C++ code includes OpenSSL headers. `src/TlsCore.cpp`
+loads `libcrypto-3-x64.dll` and `libssl-3-x64.dll` by full path from the program folder
+and starts OpenSSL with `OPENSSL_INIT_NO_LOAD_CONFIG`, so no `openssl.cnf` or
+`OPENSSL_CONF` can change it. The old Synapse plugin (`ssl_openssl*.pas`) and
+OpenSSL 1.0.2u are gone; Synapse sockets use `src/TlsSocket.cpp` instead.
+
+The DLLs are OpenSSL **3.5.9** (LTS), cross-compiled on macOS with mingw-w64 14
+(GCC 16.2, UCRT, so Windows 10 or newer) from the official release:
+
+- `openssl-3.5.9.tar.gz`, SHA-256 `603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a`,
+  signature checked against the OpenSSL release key from openssl-library.org;
+- statically linked compression libraries for certificate compression (RFC 8879):
+  zlib 1.4 (`zlib-1.4.tar.gz`, SHA-256 `02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584`)
+  and zstd 1.6.0 (`zstd-1.6.0.tar.gz`, SHA-256 `2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8`),
+  both signature-checked. TLS record compression stays off (`SSL_OP_NO_COMPRESSION`).
+
+Build steps:
 
 ```
-libeay32.dll  SHA256 e2908dec495cc6e621358eb7c5d41403f25eb4bdbf3802866eadea378422d412
-ssleay32.dll  SHA256 2250edf8968f04eefc1b10502a7a6f5a70461127e892c9f8cdb460d16065b01b
+# zlib and zstd as static mingw libraries into deps/
+make -f win32/Makefile.gcc PREFIX=x86_64-w64-mingw32- libz.a           # in zlib-1.4
+make CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar libzstd.a \
+     ZSTD_LEGACY_SUPPORT=0                                             # in zstd-1.6.0/lib
+# OpenSSL
+./Configure mingw64 shared no-docs no-tests no-legacy no-apps no-engine \
+    enable-zlib enable-zstd --with-zlib-include=deps/include --with-zlib-lib=deps/lib \
+    --with-zstd-include=deps/include --with-zstd-lib=deps/lib \
+    "--prefix=C:/Program Files/Common Files/RDM-OpenSSL" --openssldir=ssl \
+    --cross-compile-prefix=x86_64-w64-mingw32- --release
+make build_libs
+x86_64-w64-mingw32-strip libcrypto-3-x64.dll libssl-3-x64.dll
 ```
 
-OpenSSL 1.0.2 is end-of-life and has received no public security fixes since
-December 2019. The bundled Synapse release only supports the 1.0.x API. Moving to
-OpenSSL 3.x would require upgrading Synapse (`ssl_openssl3.pas` in Synapse trunk).
+`no-legacy` leaves out the legacy provider; weak ciphers (RC4, SSLv3) are not built.
+OPENSSLDIR points under `C:\Program Files` (writable by administrators only) instead of
+the default `/usr/local/ssl`. The DLLs import only Windows system DLLs and the UCRT.
+`openssl/win64/HashInfo.txt` lists their hashes. Licenses: `openssl/LICENSE.txt`
+(Apache-2.0), `openssl/LICENSE-zlib.txt`, `openssl/LICENSE-zstd.txt` (BSD).

@@ -9,6 +9,7 @@
 #include "Theme.h"
 #include "Lang.h"
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 #include <Vcl.Themes.hpp>
@@ -35,6 +36,12 @@
 #include "SettingsForm.h"
 #include "DkimStore.h"
 #include "Telegram.h"
+#include "TlsSocket.h"
+#include "TlsStore.h"
+#include "SmtpTls.h"
+#include "TlsPage.h"
+#include "TlsHello.h"
+#include "httpsend.hpp"
 
 namespace {
 
@@ -54,7 +61,7 @@ void Pump(int ms) {
 	DWORD until = GetTickCount() + (DWORD)ms;
 	while ((int)(until - GetTickCount()) > 0) {
 		Application->ProcessMessages();
-		Sleep(15);
+		::Sleep(15);
 	}
 }
 
@@ -317,6 +324,28 @@ void ShotDialogs(const String &prefix) {
 		for (int i = 0; i < 5; i++)
 			LogPoint("DkimCard" + IntToStr(i), SettingsForm->DkimSummary,
 				i * (w + 8) + w / 2, 36);
+		// TLS profiles: every sub-page of the selected (default) profile.
+		SettingsForm->ShowPage(3);
+		SettingsForm->Pages->OnChange(SettingsForm->Pages);
+		Pump(300);
+		TTlsPage *tls = SettingsForm->TlsPage();
+		if (tls) {
+			for (int i = 0; i < tls->Sub->PageCount; i++) {
+				tls->Sub->ActivePageIndex = i;
+				Pump(200);
+				Capture(Form1, prefix + "settings_tls_" + IntToStr(i));
+				TRect r = tls->Sub->TabRect(i);
+				LogPoint("TlsSub" + IntToStr(i), tls->Sub, (r.Left + r.Right) / 2,
+					(r.Top + r.Bottom) / 2);
+			}
+			tls->Sub->ActivePageIndex = 0;
+			TControl *tp[] = {tls->List, tls->NewBtn, tls->CopyBtn, tls->RenameBtn,
+				tls->DeleteBtn, tls->DefaultBtn, tls->ResetBtn, tls->CheckBtn};
+			const char *tn[] = {"TlsList", "TlsNew", "TlsCopy", "TlsRename",
+				"TlsDelete", "TlsDefault", "TlsReset", "TlsCheck"};
+			for (int i = 0; i < 8; i++)
+				LogPoint(tn[i], tp[i]);
+		}
 		SettingsForm->ShowPage(0);
 	}
 	catch (Exception &e) {
@@ -411,6 +440,318 @@ private:
 			" (" + IntToStr((int)(GetTickCount() - t)) + " ms)");
 	}
 
+	// /uishots <dir> sslspike: every Synapse socket gets the C++ TLS plugin.
+	void SslSpike() {
+		Blcksock::TTCPBlockSocket *tcp = new Blcksock::TTCPBlockSocket();
+		Log("sslspike plugin class=" + tcp->SSL->ClassName() + " cast=" +
+			(tlssocket::Of(tcp) ? String("ok") : String("null")) + " lib=" +
+			tcp->SSL->LibVersion() + " init=" + tlssocket::InitError());
+		delete tcp;
+	}
+
+	// /uishots <dir> tlsstore: checks the TLS profile store and restores it.
+	int storeFailures = 0;
+	void Check(bool ok, const String &what) {
+		Log(String("tlsstore ") + (ok ? "PASS " : "FAIL ") + what);
+		if (!ok)
+			storeFailures++;
+	}
+
+	void TlsStoreTest() {
+		String startDefault = tlsstore::DefaultId();
+		String campaign = "11111";
+		String startCampaign = tlsstore::CampaignProfileId(campaign);
+		std::vector<tlsprofile::Profile> all = tlsstore::List();
+		Check(!all.empty() && !tlsstore::DefaultId().IsEmpty(), "a default profile exists (" +
+			IntToStr((int)all.size()) + " profiles, default " + tlsstore::DefaultId() + ")");
+		tlsprofile::Profile def;
+		Check(tlsstore::Get(tlsstore::DefaultId(), def), "default profile readable: " + tlsstore::FromU8(def.name));
+		tlsprofile::Profile a;
+		tlsprofile::FromPreset("strict", a);
+		a.name = "selftest-A";
+		String error;
+		Check(tlsstore::Save(a, error) && !a.id.empty(), "save new profile -> id " + tlsstore::FromU8(a.id));
+		String idA = tlsstore::FromU8(a.id);
+		tlsprofile::Profile dup;
+		tlsprofile::FromPreset("strict", dup);
+		dup.name = "SELFTEST-a";
+		Check(!tlsstore::Save(dup, error), "duplicate name refused: " + error);
+		tlsprofile::Profile back;
+		Check(tlsstore::Get(idA, back) && back.name == "selftest-A" && back.preset == "strict",
+			"profile read back");
+		String used;
+		Check(tlsstore::ContextFor(idA, used, error) && used == "selftest-A" && error.IsEmpty(),
+			"context for the profile");
+		Check(tlsstore::ContextFor("deadbeef", used, error) && !error.IsEmpty(),
+			"unknown id falls back to the default: " + error);
+		std::unique_ptr<TStringList> bad(new TStringList);
+		bad->Text = "garbage";
+		bad->SaveToFile(tlsstore::Folder() + "\\badbad01.ini");
+		tlsprofile::Profile tmp;
+		Check(!tlsstore::Get("badbad01", tmp), "broken file is not a profile");
+		Check(tlsstore::ContextFor("badbad01", used, error) && !error.IsEmpty(),
+			"broken profile falls back to the default");
+		DeleteFile(tlsstore::Folder() + "\\badbad01.ini");
+		// A file that parses but cannot work (cut while saving) is no profile
+		// either: the default one is used.
+		bad->Text = "[Profile]\r\nName=cut\r\nCiphers13=\r\n";
+		bad->SaveToFile(tlsstore::Folder() + "\\cutcut01.ini");
+		Check(!tlsstore::Get("cutcut01", tmp), "cut file is not a profile");
+		Check(tlsstore::ContextFor("cutcut01", used, error) && !error.IsEmpty(),
+			"cut profile falls back to the default: " + error);
+		DeleteFile(tlsstore::Folder() + "\\cutcut01.ini");
+		tlsstore::SetCampaignProfileId(campaign, idA);
+		std::vector<String> users = tlsstore::CampaignsUsing(idA);
+		Check(tlsstore::CampaignProfileId(campaign) == idA &&
+			std::find(users.begin(), users.end(), campaign) != users.end(),
+			"campaign uses the profile");
+		tlsstore::SetCampaignProfileId(campaign, startCampaign);
+		tlsprofile::Profile b;
+		tlsprofile::FromPreset("compatible", b);
+		b.name = "selftest-B";
+		tlsstore::Save(b, error);
+		String idB = tlsstore::FromU8(b.id);
+		tlsstore::SetDefaultId(idB);
+		Check(tlsstore::Remove(idB) && tlsstore::DefaultId() != idB && !tlsstore::DefaultId().IsEmpty(),
+			"removing the default picks another default");
+		Check(tlsstore::Remove(idA) && !FileExists(tlsstore::Folder() + "\\" + idA + ".ini"),
+			"profile removed");
+		tlsstore::SetDefaultId(startDefault);
+		tlsstore::EnsureDefault();
+		Check(tlsstore::CampaignProfileId(campaign) == startCampaign, "campaign restored");
+		Log("tlsstore " + String(storeFailures ? "SOME FAILED" : "ALL PASS"));
+	}
+
+	// /uishots <dir> tlstest [profile=<id|preset>] host:port:starttls|tls ...
+	// [https=<url>]: opens SMTP sessions like the send functions do and logs
+	// the TLS result and the fingerprint of the hello that was sent.
+	void TlsTest(const std::vector<String> &args) {
+		std::shared_ptr<tlscore::Context> ctx;
+		String profileName;
+		bool inspect = false;
+		for (size_t a = 0; a < args.size(); a++) {
+			String arg = args[a];
+			if (arg.Pos("profile=") == 1) {
+				String v = arg.SubString(9, arg.Length());
+				tlsprofile::Profile p;
+				std::string why;
+				String error;
+				if (tlsprofile::FromPreset(AnsiString(v).c_str(), p)) {
+					ctx = tlscore::Context::Create(p,
+						tlsstore::U8(tlsstore::CertFolder()), why);
+					profileName = v + " (preset)";
+					error = why.c_str();
+				}
+				else
+					ctx = tlsstore::ContextFor(v, profileName, error);
+				Log("tlstest profile " + profileName + (ctx ? String("") :
+					" FAILED " + error));
+				continue;
+			}
+			if (arg == "inspect") {
+				inspect = true;
+				continue;
+			}
+			if (arg.Pos("https=") == 1) {
+				String url = arg.SubString(7, arg.Length());
+				THTTPSend *http = new THTTPSend;
+				bool ok = http->HTTPMethod("GET", url);
+				Log("tlstest https " + url + " -> " + (ok ? String("ok ") +
+					IntToStr(http->ResultCode) + " " + IntToStr((int)http->Document->Size) +
+					" bytes" : "failed: " + http->Sock->LastErrorDesc + " " +
+					(tlssocket::Of(http->Sock) ? tlssocket::Of(http->Sock)->TlsError() :
+					String())));
+				delete http;
+				continue;
+			}
+			if (!ctx) {
+				String error;
+				ctx = tlsstore::ContextFor("", profileName, error);
+				Log("tlstest profile " + profileName + " (default)");
+			}
+			TStringList *parts = new TStringList;
+			parts->Delimiter = L':';
+			parts->StrictDelimiter = true;
+			parts->DelimitedText = arg;
+			if (parts->Count < 3) {
+				Log("tlstest bad target " + arg);
+				delete parts;
+				continue;
+			}
+			Blcksock::TTCPBlockSocket *tcp = new Blcksock::TTCPBlockSocket();
+			tcp->SetTimeout(20000);
+			SmtpOpenParams sp;
+			sp.tcp = tcp;
+			sp.tls = ctx;
+			sp.host = parts->Strings[0];
+			sp.port = parts->Strings[1];
+			sp.implicitTls = SameText(parts->Strings[2], "tls");
+			sp.heloMode = parts->Count > 3 ? StrToIntDef(parts->Strings[3], 2) : 2;
+			sp.heloName = "rdm-check.example.org";
+			sp.certName = sp.heloName;
+			sp.inspect = inspect;
+			sp.timeout = 20000;
+			sp.verbose = false;
+			String target = arg;
+			sp.log = [target](const String &text) {
+				Log("tlstest " + target + " log: " + text);
+			};
+			SmtpOpenInfo si;
+			String reply;
+			DWORD t = GetTickCount();
+			SmtpOpenResult r = SmtpOpen(sp, si, reply);
+			const char *names[] = {"ok", "connect-error", "tls-refused", "protocol-error"};
+			String fp;
+			tlshello::Hello h;
+			std::string perr;
+			if (!si.tls.clientHello.empty() &&
+				tlshello::Parse(si.tls.clientHello, h, perr))
+				fp = " ja3=" + String(tlshello::Ja3(h).c_str()) + " ja4=" +
+					String(tlshello::Ja4(h).c_str());
+			Log("tlstest " + target + " result=" + names[r] + " encrypted=" +
+				IntToStr((int)si.encrypted) + " offered=" + IntToStr((int)si.startTlsOffered) +
+				" fellBack=" + IntToStr((int)si.fellBack) + " version=" +
+				si.tls.version.c_str() + " cipher=" + si.tls.cipher.c_str() +
+				" group=" + si.tls.group.c_str() + " sni=" + si.tls.sni.c_str() +
+				" resumed=" + IntToStr((int)si.tls.resumed) + " verified=" +
+				IntToStr((int)si.tls.verified) + " verifyError=" +
+				si.tls.verifyError.c_str() + " peer=" + si.tls.peerSubject.c_str() +
+				" until=" + si.tls.peerNotAfter.c_str() + fp + " reason=" + si.reason +
+				" reply=" + reply.SubString(1, 120) + " (" +
+				IntToStr((int)(GetTickCount() - t)) + " ms)");
+			if (r == SmtpOpenOk) {
+				tcp->SendString("QUIT\r\n");
+				tcp->RecvString(5000);
+			}
+			tcp->CloseSocket();
+			delete tcp;
+			delete parts;
+		}
+	}
+
+	// /uishots <dir> sendtest <account> <recipient> [profile=<preset>]:
+	// puts a test SMTP account and recipient into the first campaign, presses
+	// "Test" (the real send path, MainThreadTest) and logs the campaign log.
+	// SMTPServers.txt is prepared by the caller; the caller restores the
+	// campaign folder afterwards.
+	// Test account, recipient, sender name/address/subject/encoding and an
+	// optional TLS profile preset for the first campaign.
+	void PrepareSend(const std::vector<String> &args) {
+		SelectFirstCampaign();
+		Pump(300);
+		for (size_t a = 2; a < args.size(); a++)
+			if (args[a].Pos("profile=") == 1) {
+				tlsprofile::Profile p;
+				std::string id = AnsiString(args[a].SubString(9, 100)).c_str();
+				if (tlsprofile::FromPreset(id, p)) {
+					p.name = "sendtest-" + id;
+					std::vector<tlsprofile::Profile> all = tlsstore::List();
+					for (size_t k = 0; k < all.size(); k++)
+						if (all[k].name == p.name)
+							p.id = all[k].id;
+					String error;
+					tlsstore::Save(p, error);
+					Form1->Ini->WriteString("TLS", "Profile", tlsstore::FromU8(p.id));
+					Log("sendtest profile " + tlsstore::FromU8(p.name) + " " + error);
+				}
+			}
+		Form1->ComboBox22->ItemIndex = 0;
+		Form1->CheckBox14->Checked = false;
+		Form1->RichEdit5->Text = args[0];
+		Form1->ComboBox4->Items->Clear();
+		Form1->ComboBox4->Items->Add(args[1]);
+		Form1->ComboBox4->ItemIndex = 0;
+		// The test message needs a sender name, an address and a subject.
+		TComboBox *fill[] = {Form1->ComboBox1, Form1->ComboBox2, Form1->ComboBox3,
+			Form1->ComboBox7};
+		const char *values[] = {"TLS tester", "x@rdm-tls.test", "TLS test", "utf-8"};
+		for (int k = 0; k < 4; k++)
+			if (fill[k]->Items->Count == 0) {
+				fill[k]->Items->Add(values[k]);
+				fill[k]->ItemIndex = 0;
+			}
+	}
+
+	void SendTest(const std::vector<String> &args) {
+		if (args.size() < 2) {
+			Log("sendtest needs <account> <recipient>");
+			return;
+		}
+		PrepareSend(args);
+		int i = Form1->nowIndexCompany;
+		int before = Form1->Logs[i]->Count;
+		int headers = 0;
+		for (int k = 0; k < Form1->CheckListBox2->Items->Count; k++)
+			headers += Form1->CheckListBox2->Checked[k] ? 1 : 0;
+		Log("sendtest campaign index " + IntToStr(i) + ", headers checked " +
+			IntToStr(headers) + ", recipients " +
+			IntToStr(Form1->ComboBox4->Items->Count) + ", log lines " +
+			IntToStr(before) + ", pressing Test");
+		Form1->SpeedButton12Click(NULL);
+		int last = before;
+		DWORD quiet = GetTickCount(), start = GetTickCount();
+		while (GetTickCount() - start < 90000) {
+			Pump(250);
+			int n = Form1->Logs[i]->Count;
+			if (n != last) {
+				last = n;
+				quiet = GetTickCount();
+			}
+			else if (n != before && GetTickCount() - quiet > 6000)
+				break;
+		}
+		Log("sendtest test flag " + IntToStr((int)Form1->Test) + ", log lines " +
+			IntToStr(Form1->Logs[i]->Count));
+		for (int k = 0; k < Form1->Logs[i]->Count; k++)
+			Log("sendtest log: " + Form1->Logs[i]->Strings[k]);
+		for (int k = 0; k < Form1->Memo1->Lines->Count; k++)
+			Log("sendtest memo: " + Form1->Memo1->Lines->Strings[k]);
+		Log("sendtest done");
+	}
+
+	// /uishots <dir> sendstart <account> <base file> [profile=<preset>]:
+	// "Start" of the first campaign (the real mass-send thread) with one
+	// thread over a small base of test addresses. The caller prepares
+	// SMTPServers.txt, removes SaveSended.txt and restores the campaign.
+	void SendStart(const std::vector<String> &args) {
+		if (args.size() < 2) {
+			Log("sendstart needs <account> <base file>");
+			return;
+		}
+		std::vector<String> testArgs;
+		testArgs.push_back(args[0]);
+		testArgs.push_back("unused@rdm-tls.test");
+		for (size_t a = 2; a < args.size(); a++)
+			testArgs.push_back(args[a]);
+		PrepareSend(testArgs);
+		Form1->Edit12->Text = args[1];
+		Form1->Edit8->Text = "1";
+		int i = Form1->nowIndexCompany;
+		Log("sendstart base " + args[1] + ", pressing Start");
+		Form1->SpeedButton9Click(NULL);
+		bool started = false;
+		DWORD start = GetTickCount();
+		while (GetTickCount() - start < 120000) {
+			Pump(250);
+			int threads = Form1->StatCompany[i].statThreadsCount;
+			if (threads > 0)
+				started = true;
+			if (started && threads == 0)
+				break;
+		}
+		Pump(1500);
+		Log("sendstart started=" + IntToStr((int)started) + " sent=" +
+			IntToStr(Form1->StatCompany[i].statSendSuccess) + " errors=" +
+			IntToStr(Form1->StatCompany[i].statSendError) + " base=" +
+			IntToStr(Form1->StatCompany[i].statFullBaseCount) + " (" +
+			IntToStr((int)(GetTickCount() - start) / 1000) + " s)");
+		for (int k = 0; k < Form1->Logs[i]->Count; k++)
+			Log("sendstart log: " + Form1->Logs[i]->Strings[k]);
+		for (int k = 0; k < Form1->Memo1->Lines->Count; k++)
+			Log("sendstart memo: " + Form1->Memo1->Lines->Strings[k]);
+		Log("sendstart done");
+	}
+
 	void Run() {
 		std::vector<String>styles;
 		std::vector<String>langs;
@@ -418,6 +759,35 @@ private:
 			String arg = ParamStr(i);
 			if (SameText(arg, "tgtest")) {
 				TelegramTest();
+				return;
+			}
+			if (SameText(arg, "sslspike")) {
+				SslSpike();
+				return;
+			}
+			if (SameText(arg, "sendstart")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				SendStart(rest);
+				return;
+			}
+			if (SameText(arg, "sendtest")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				SendTest(rest);
+				return;
+			}
+			if (SameText(arg, "tlstest")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				TlsTest(rest);
+				return;
+			}
+			if (SameText(arg, "tlsstore")) {
+				TlsStoreTest();
 				return;
 			}
 			if (arg.Pos("lang=") == 1) {

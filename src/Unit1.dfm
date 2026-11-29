@@ -970,6 +970,22 @@ object Form1: TForm1
                   TabOrder = 1
                   OnClick = CheckBox14Click
                 end
+                object TlsProfileLabel: TLabel
+                  Left = 308
+                  Top = 42
+                  Width = 72
+                  Height = 15
+                  Caption = #1055#1088#1086#1092#1080#1083#1100' TLS'
+                end
+                object TlsProfileBox: TComboBox
+                  Left = 396
+                  Top = 38
+                  Width = 276
+                  Height = 23
+                  Style = csDropDownList
+                  TabOrder = 3
+                  OnSelect = TlsProfileBoxSelect
+                end
               end
               object GroupBox5: TGroupBox
                 AlignWithMargins = True
