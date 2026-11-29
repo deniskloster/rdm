@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit26.h"
+#include "Lang.h"
 #include "Theme.h"
 #include "Unit1.h"
 // ---------------------------------------------------------------------------
@@ -55,12 +56,12 @@ void __fastcall TForm26::FormShow(TObject *Sender) {
 	StringGrid1->ColWidths[6] = ini->ReadInteger("Form26", "Col7", 128);
 	delete ini;
 	StringGrid1->Cells[0][0] = "№";
-	StringGrid1->Cells[1][0] = "№ потока";
-	StringGrid1->Cells[2][0] = "Время";
-	StringGrid1->Cells[3][0] = "От кого";
-	StringGrid1->Cells[4][0] = "Кому";
-	StringGrid1->Cells[5][0] = "Прокси";
-	StringGrid1->Cells[6][0] = "Статус";
+	StringGrid1->Cells[1][0] = tr("№ потока");
+	StringGrid1->Cells[2][0] = tr("Время");
+	StringGrid1->Cells[3][0] = tr("От кого");
+	StringGrid1->Cells[4][0] = tr("Кому");
+	StringGrid1->Cells[5][0] = tr("Прокси");
+	StringGrid1->Cells[6][0] = tr("Статус");
 }
 // ---------------------------------------------------------------------------
 
@@ -121,7 +122,7 @@ void __fastcall TForm26::StringGrid1MouseUp(TObject *Sender,
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm26::N1Click(TObject *Sender) {
-	if (MessageDlg("Вы уверены, что хотите удалить все журналы?",
+	if (MessageDlg(tr("Вы уверены, что хотите удалить все журналы?"),
 		mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
 
 		AnsiString path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +

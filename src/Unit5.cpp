@@ -3,6 +3,7 @@
 #include <vcl.h>
 #pragma hdrstop
 #include "Unit1.h"
+#include "Lang.h"
 #include "Unit5.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -74,14 +75,14 @@ void __fastcall TForm5::SpeedButton2Click(TObject *Sender) {
 void __fastcall TForm5::SpeedButton3Click(TObject *Sender) {
 	TStringList *deleteList = new TStringList;
 	if (ListBox1->ItemIndex < 0)
-		ShowMessage("Не выделено ни одной категории");
+		ShowMessage(tr("Не выделено ни одной категории"));
 	else {
 		for (int i = 0; i < CheckListBox1->Items->Count; i++) {
 			if (CheckListBox1->Checked[i] == true)
 				deleteList->Append(CheckListBox1->Items->operator[](i));
 		};
 		if (deleteList->Count < 1)
-			ShowMessage("Не выделено ни одной кампании");
+			ShowMessage(tr("Не выделено ни одной кампании"));
 		else {
 			for (int a = 0; a < deleteList->Count; a++) {
 				int countCategory;

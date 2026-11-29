@@ -4,12 +4,12 @@
 #pragma hdrstop
 
 #include "Unit9.h"
+#include "Lang.h"
 #include "Unit1.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TForm9 *Form9;
-String Form9Lang[6];
 
 int TForm9::LoadMessHeader(String mess, String head) {
 	TStringList *message = new TStringList;
@@ -20,7 +20,7 @@ int TForm9::LoadMessHeader(String mess, String head) {
 	// WebBrowser1->Navigate disabled - IE removed
 		// preview disabled
 	RichEdit1->Lines->Text = head;
-	Label1->Caption = "Вес: " + IntToStr(head.Length()) + " байт";
+	Label1->Caption = tr("Вес: ") + IntToStr(head.Length()) + tr(" байт");
 	return 0;
 }
 

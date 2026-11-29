@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit2.h"
+#include "Lang.h"
 #include "Unit1.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -19,7 +20,7 @@ void __fastcall TForm2::SpeedButton1Click(TObject *Sender) {
 	int countCategory;
 	countCategory = Form1->countCategories;
 	if (Edit1->Text.Length() < 1) {
-		ShowMessage("Введите название категории");
+		ShowMessage(tr("Введите название категории"));
 	}
 	else {
 		for (int i = 0; i < countCategory; i++) {
@@ -29,7 +30,7 @@ void __fastcall TForm2::SpeedButton1Click(TObject *Sender) {
 			};
 		};
 		if (povtor == true) {
-			ShowMessage("Такое наименование уже существует");
+			ShowMessage(tr("Такое наименование уже существует"));
 		}
 		else {
 			Form1->categories[Form1->countCategories] = "-+-" + Edit1->Text;

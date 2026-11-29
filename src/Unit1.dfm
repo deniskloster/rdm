@@ -57,6 +57,18 @@ object Form1: TForm1
         ShowHint = True
         OnClick = SpeedButton46Click
       end
+      object SettingsBtn: TSpeedButton
+        Left = 124
+        Top = 7
+        Width = 32
+        Height = 32
+        Hint = #1053#1072#1089#1090#1088#1086#1081#1082#1080
+        Align = alCustom
+        Flat = True
+        ParentShowHint = False
+        ShowHint = True
+        OnClick = SettingsBtnClick
+      end
       object SpeedButton60: TSpeedButton
         Left = 10
         Top = 7
@@ -1109,9 +1121,9 @@ object Form1: TForm1
                     OnClick = SpeedButton79Click
                   end
                   object CheckBox25: TCheckBox
-                    Left = 246
+                    Left = 226
                     Top = 44
-                    Width = 70
+                    Width = 90
                     Height = 17
                     Caption = #1057' URL'
                     TabOrder = 0
@@ -1121,7 +1133,7 @@ object Form1: TForm1
                   object Edit60: TEdit
                     Left = 8
                     Top = 41
-                    Width = 230
+                    Width = 212
                     Height = 23
                     TabOrder = 1
                     Text = 'http://'
@@ -2120,7 +2132,7 @@ object Form1: TForm1
       Align = alClient
       TabOrder = 0
       object TabSheet13: TTabSheet
-        Caption = #1054#1073#1085#1086#1074#1083#1077#1085#1080#1077
+        Caption = #1063#1090#1086#32#1085#1086#1074#1086#1075#1086
         object RichEdit1: TRichEdit
           AlignWithMargins = True
           Left = 3
@@ -2145,22 +2157,6 @@ object Form1: TForm1
         end
       end
     end
-  end
-  object LanguagesList: TRichEdit
-    Left = 889
-    Top = 511
-    Width = 21
-    Height = 25
-    Font.Charset = RUSSIAN_CHARSET
-    Font.Color = clWindowText
-    Font.Height = -12
-    Font.Name = 'Segoe UI'
-    Font.Style = []
-    ParentFont = False
-    TabOrder = 4
-    Visible = False
-    WordWrap = False
-    Zoom = 100
   end
   object SystemsMacros: TRichEdit
     Left = 904

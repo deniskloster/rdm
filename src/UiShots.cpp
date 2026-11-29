@@ -7,6 +7,7 @@
 
 #include "UiShots.h"
 #include "Theme.h"
+#include "Lang.h"
 
 #include <memory>
 #include <vector>
@@ -31,6 +32,8 @@
 #include "Unit22.h"
 #include "Unit23.h"
 #include "Unit26.h"
+#include "SettingsForm.h"
+#include "Telegram.h"
 
 namespace {
 
@@ -272,6 +275,36 @@ void ShotDialogs(const String &prefix) {
 		d.form->OnShow = onShow;
 		Pump(100);
 	}
+	try {
+		SettingsForm->Show();
+		Pump(300);
+		SettingsForm->ShowPage(0);
+		Pump(150);
+		Capture(SettingsForm, prefix + "settings_general");
+		SettingsForm->ShowPage(1);
+		Pump(150);
+		Capture(SettingsForm, prefix + "settings_notify");
+		SettingsForm->ShowPage(0);
+	}
+	catch (Exception &e) {
+		Log("error settings: " + e.Message);
+	}
+	SettingsForm->Hide();
+	Pump(100);
+}
+
+// The counters under the tree must cover their whole panel.
+void LogStatsGrid() {
+	TStringGrid *g = Form1->StringGrid1;
+	int w = 0, h = 0;
+	for (int i = 0; i < g->ColCount; i++)
+		w += g->ColWidths[i];
+	for (int i = 0; i < g->RowCount; i++)
+		h += g->RowHeights[i];
+	Log("stats grid: cols " + IntToStr(w) + "/" + IntToStr(g->ClientWidth) +
+		", rows " + IntToStr(h) + "/" + IntToStr(g->ClientHeight) +
+		(w == g->ClientWidth && h == g->ClientHeight ? String(" filled") :
+		String(" GAP")));
 }
 
 // Fingerprint of what a style change must not touch: editor texts, rich edit
@@ -326,10 +359,49 @@ public:
 private:
 	TTimer *timer;
 
+	// /uishots <dir> tgtest: sends the message texts of campaign 0 with the
+	// [Telegram] settings of Options.ini and logs Telegram's answer.
+	void TelegramTest() {
+		SelectFirstCampaign();
+		telegram::Config cfg = telegram::Load();
+		Log("telegram proxy=" + cfg.proxy + " chat=" + cfg.chatId +
+			" token set=" + (cfg.token.IsEmpty() ? String("no") : String("yes")));
+		for (int kind = 0; kind < 3; kind++) {
+			String text = Form1->TelegramText(0, kind);
+			Log("telegram text " + IntToStr(kind) + ": " +
+				StringReplace(text, "\n", " | ", TReplaceFlags() << rfReplaceAll));
+		}
+		String error;
+		DWORD t = GetTickCount();
+		bool ok = telegram::Send(cfg, Form1->TelegramText(0, 2), error);
+		Log("telegram send: " + (ok ? String("ok") : "failed: " + error) +
+			" (" + IntToStr((int)(GetTickCount() - t)) + " ms)");
+	}
+
 	void Run() {
 		std::vector<String>styles;
-		for (int i = 3; i <= ParamCount(); i++)
-			styles.push_back(ParamStr(i));
+		std::vector<String>langs;
+		for (int i = 3; i <= ParamCount(); i++) {
+			String arg = ParamStr(i);
+			if (SameText(arg, "tgtest")) {
+				TelegramTest();
+				return;
+			}
+			if (arg.Pos("lang=") == 1) {
+				TStringList *parts = new TStringList;
+				parts->CommaText = arg.SubString(6, arg.Length());
+				for (int k = 0; k < parts->Count; k++)
+					langs.push_back(parts->Strings[k].LowerCase());
+				delete parts;
+			}
+			else
+				styles.push_back(arg);
+		}
+		if (langs.empty()) {
+			langs.push_back("en");
+			langs.push_back("ru");
+		}
+		i18n::Lang startLang = i18n::Current();
 		if (styles.empty()) {
 			styles.push_back(theme::StyleName(theme::Dark));
 			styles.push_back(theme::StyleName(theme::Light));
@@ -354,14 +426,17 @@ private:
 		String before = ContentState();
 		Log("content " + before);
 		LogPoints();
+		for (size_t l = 0; l < langs.size(); l++)
 		for (size_t s = 0; s < styles.size(); s++) {
 			if (!theme::ApplyStyle(styles[s])) {
 				Log("style not found: " + styles[s]);
 				continue;
 			}
+			i18n::Set(langs[l] == "ru" ? i18n::Ru : i18n::En);
+			Form1->ApplyLanguage();
 			Form1->ApplyTheme();
 			Pump(600);
-			String prefix = Slug(styles[s]) + "_";
+			String prefix = langs[l] + "_" + Slug(styles[s]) + "_";
 			Form1->SetBounds(16, 16, 1024, 700);
 			Pump(200);
 			ShotMainTabs(prefix);
@@ -378,18 +453,24 @@ private:
 			}
 			Form1->SetBounds(16, 16, 1024, 700);
 
+			LogStatsGrid();
 			Form1->SpeedButton1Click(Form1->SpeedButton1);
 			Pump(300);
 			Capture(Form1, prefix + "allstats");
+			Form1->SpeedButton60Click(Form1->SpeedButton60);
+			Form1->SpeedButton46Click(Form1->SpeedButton46);
+			Pump(300);
+			Capture(Form1, prefix + "whatsnew");
 			Form1->SpeedButton60Click(Form1->SpeedButton60);
 			Form1->PageControl2->ActivePageIndex = 0;
 			Pump(200);
 
 			ShotDialogs(prefix);
 			String after = ContentState();
-			Log(String("content kept after ") + styles[s] + ": " +
+			Log(String("content kept after ") + langs[l] + " " + styles[s] + ": " +
 				(after == before ? String("yes") : String("NO ") + after));
 		}
+		i18n::Set(startLang);
 	}
 };
 

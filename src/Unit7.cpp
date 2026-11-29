@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit7.h"
+#include "Lang.h"
 #include "Unit1.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -26,10 +27,10 @@ void __fastcall TForm7::SpeedButton1Click(TObject *Sender) {
 
 void __fastcall TForm7::SpeedButton2Click(TObject *Sender) {
 	if (Edit1->Text.Length() < 1)
-		ShowMessage("¬ведите наименование фильтра");
+		ShowMessage(tr("¬ведите наименование фильтра"));
 	else {
 		if (RichEdit1->Lines->Text.Length() < 1)
-			ShowMessage("¬ведите маски дл€ фильтра");
+			ShowMessage(tr("¬ведите маски дл€ фильтра"));
 		else {
 			bool povtor;
 			povtor = false;
@@ -68,7 +69,7 @@ void __fastcall TForm7::SpeedButton2Click(TObject *Sender) {
 
 void __fastcall TForm7::FormShow(TObject *Sender) {
     CheckListBox1->Clear();
-    CheckListBox1->Items->Append("”далить аккаунт");
+    CheckListBox1->Items->Append(tr("”далить аккаунт"));
 
 }
 // ---------------------------------------------------------------------------

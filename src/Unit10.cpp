@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit10.h"
+#include "Lang.h"
 #include "Unit17.h"
 #include "Unit1.h"
 //---------------------------------------------------------------------------
@@ -19,28 +20,15 @@ __fastcall TForm10::TForm10(TComponent* Owner)
 //---------------------------------------------------------------------------
 void __fastcall TForm10::FormShow(TObject *Sender)
 {
-	try {
-		for(int i=0;i<22;i++){
-			Form10Lang[i]=Form1->LanguagesList->Lines->operator [](i+258);
-		};
-	} catch (...) {
-		// LanguagesList not populated
-	}
-	// The old language list is no longer shipped: built-in texts.
-	static const char *defaults[] = {
-		"Укажите название макроса.",
-		"Выберите файл макроса.",
-		"Макрос пустой: добавьте строки.",
-		"Макрос с таким названием уже есть.",
-		"Укажите название макроса.",
-		"Выберите файл макроса.",
-		"Макрос пустой: добавьте строки.",
-		"Макроса с таким названием нет.",
-		"Количество строк"
-	};
-	for (int i = 0; i < 9; i++)
-		if (Form10Lang[i].IsEmpty())
-			Form10Lang[i] = defaults[i];
+	Form10Lang[0] = tr("Укажите название макроса.");
+	Form10Lang[1] = tr("Выберите файл макроса.");
+	Form10Lang[2] = tr("Макрос пустой: добавьте строки.");
+	Form10Lang[3] = tr("Макрос с таким названием уже есть.");
+	Form10Lang[4] = tr("Укажите название макроса.");
+	Form10Lang[5] = tr("Выберите файл макроса.");
+	Form10Lang[6] = tr("Макрос пустой: добавьте строки.");
+	Form10Lang[7] = tr("Макроса с таким названием нет.");
+	Form10Lang[8] = tr("Количество строк");
 
 
 	ListBox1->Clear();

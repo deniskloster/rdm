@@ -3,6 +3,7 @@
 #include <vcl.h>
 #pragma hdrstop
 #include "Unit1.h"
+#include "Lang.h"
 #include "Unit22.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -158,7 +159,7 @@ void __fastcall TForm22::RadioButton3Click(TObject *Sender)
 
 void __fastcall TForm22::RichEdit1Change(TObject *Sender)
 {
-	Label1->Caption="Количество строк: "+IntToStr(RichEdit1->Lines->Count);
+	Label1->Caption=tr("Количество строк: ")+IntToStr(RichEdit1->Lines->Count);
 }
 //---------------------------------------------------------------------------
 

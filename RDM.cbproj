@@ -71,11 +71,11 @@
         <ILINK_TranslatedLibraryPath>$(BDSLIB)\$(PLATFORM)\release\$(LANGDIR);$(ILINK_TranslatedLibraryPath)</ILINK_TranslatedLibraryPath>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>3</VerInfo_MajorVer>
-        <VerInfo_MinorVer>3</VerInfo_MinorVer>
+        <VerInfo_MinorVer>4</VerInfo_MinorVer>
         <VerInfo_Release>0</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Locale>1049</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.3.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.3.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.4.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.4.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
         <PostBuildEvent><![CDATA[copy /Y "$(MSBuildProjectDirectory)\third_party\openssl\win64\*.dll" "$(MSBuildProjectDirectory)\$(Platform)\$(Config)" >nul]]></PostBuildEvent>
         <PostBuildEventExecuteWhen>Always</PostBuildEventExecuteWhen>
     </PropertyGroup>
@@ -269,6 +269,24 @@
             <DependentOn>src\UiShots.h</DependentOn>
             <BuildOrder>45</BuildOrder>
         </CppCompile>
+        <CppCompile Include="src\Lang.cpp">
+            <DependentOn>src\Lang.h</DependentOn>
+            <BuildOrder>46</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\Telegram.cpp">
+            <DependentOn>src\Telegram.h</DependentOn>
+            <BuildOrder>47</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\SettingsForm.cpp">
+            <Form>SettingsForm</Form>
+            <FormType>dfm</FormType>
+            <DependentOn>src\SettingsForm.h</DependentOn>
+            <BuildOrder>48</BuildOrder>
+        </CppCompile>
+        <ResourceCompile Include="RDMData.rc">
+            <Form>RDMData.res</Form>
+            <BuildOrder>49</BuildOrder>
+        </ResourceCompile>
         <DelphiCompile Include="third_party\synapse\blcksock.pas">
             <BuildOrder>28</BuildOrder>
         </DelphiCompile>
@@ -330,6 +348,7 @@
         <FormResources Include="src\Unit23.dfm"/>
         <FormResources Include="src\Unit24.dfm"/>
         <FormResources Include="src\Unit26.dfm"/>
+        <FormResources Include="src\SettingsForm.dfm"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

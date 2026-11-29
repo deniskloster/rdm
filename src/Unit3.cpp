@@ -3,6 +3,7 @@
 #include <vcl.h>
 #pragma hdrstop
 #include "Unit1.h"
+#include "Lang.h"
 #include "Unit3.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -42,7 +43,7 @@ void __fastcall TForm3::SpeedButton1Click(TObject *Sender) {
 		};
 	};
 	if (check == false) {
-		ShowMessage("Не выбрано ни одной категории");
+		ShowMessage(tr("Не выбрано ни одной категории"));
 	}
 	else {
 		save = true;

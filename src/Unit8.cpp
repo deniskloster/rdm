@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit8.h"
+#include "Lang.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
@@ -14,7 +15,7 @@ __fastcall TForm8::TForm8(TComponent* Owner) : TForm(Owner) {
 
 // ---------------------------------------------------------------------------
 void __fastcall TForm8::FormShow(TObject *Sender) {
-	Form8->Caption = "Просмотр фильтра";
+	Form8->Caption = tr("Просмотр фильтра");
 	RichEdit1->Clear();
 	if (FileExists(Form8->Path + "\\Users.txt") == false) {
 		TStringList *temp = new TStringList;

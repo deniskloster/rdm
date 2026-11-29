@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit23.h"
+#include "Lang.h"
 #include "Theme.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -19,11 +20,11 @@ void __fastcall TForm23::FormShow(TObject *Sender)
 {
 	StringGrid1->DefaultColWidth=StringGrid1->ClientWidth/6-1;
 	StringGrid1->RowCount=2;
-	StringGrid1->Cells[0][0]="Домен";
-	StringGrid1->Cells[1][0]="Адрес";
-	StringGrid1->Cells[2][0]="Порт";
+	StringGrid1->Cells[0][0]=tr("Домен");
+	StringGrid1->Cells[1][0]=tr("Адрес");
+	StringGrid1->Cells[2][0]=tr("Порт");
 	StringGrid1->Cells[3][0]="SSL";
-	StringGrid1->Cells[4][0]="Без домена";
+	StringGrid1->Cells[4][0]=tr("Без домена");
 	StringGrid1->Cells[5][0]="HELO";
 
 	StringGrid1->Cells[0][1]="";
@@ -44,7 +45,7 @@ void __fastcall TForm23::FormShow(TObject *Sender)
 				find=temp.Pos(";");
 				str[a]=temp.SubString(1,find-1);
 				temp.Delete(1,find);
-				StringGrid1->Cells[a][StringGrid1->RowCount-1]=str[a];
+				StringGrid1->Cells[a][StringGrid1->RowCount-1]= a >= 3 ? tr(str[a]) : str[a];
 			};
 			StringGrid1->RowCount++;
 		};
@@ -63,7 +64,7 @@ void __fastcall TForm23::FormShow(TObject *Sender)
 	}
 	delete SMTPServers;
     Form23->ComboBox1->Items->Clear();
-	Form23->ComboBox1->Items->Append("Нет");
+	Form23->ComboBox1->Items->Append(tr("Нет"));
 	Form23->ComboBox1->Items->Append("HELO");
 	Form23->ComboBox1->Items->Append("EHLO");
 	Form23->ComboBox1->ItemIndex=0;
@@ -78,16 +79,16 @@ void __fastcall TForm23::SpeedButton1Click(TObject *Sender)
 		String SSL;
 		String withoutDomain;
 		if(CheckBox1->Checked==true) {
-			SSL="Да";
+			SSL=cp("Да");
 		} else {
-			SSL="Нет";
+			SSL=cp("Нет");
 		};
 		if(CheckBox2->Checked==true) {
-			withoutDomain="Да";
+			withoutDomain=cp("Да");
 		} else {
-			withoutDomain="Нет";
+			withoutDomain=cp("Нет");
 		};
-		SMTPServers->Append(Edit1->Text+";"+Edit2->Text+";"+Edit3->Text+";"+SSL+";"+withoutDomain+";"+Form23->ComboBox1->Items->operator [](Form23->ComboBox1->ItemIndex) + ";");
+		SMTPServers->Append(Edit1->Text+";"+Edit2->Text+";"+Edit3->Text+";"+SSL+";"+withoutDomain+";"+(Form23->ComboBox1->ItemIndex == 0 ? cp("Нет") : Form23->ComboBox1->Items->operator [](Form23->ComboBox1->ItemIndex)) + ";");
 		SMTPServers->SaveToFile(ExtractFileDir(ParamStr(0))+"\\SMTPServers.txt");
 	} catch (...) {
 		SMTPServers->Clear();
@@ -135,17 +136,17 @@ void __fastcall TForm23::StringGrid1SelectCell(TObject *Sender, int ACol, int AR
 		Edit1->Text=str[0];
 		Edit2->Text=str[1];
 		Edit3->Text=str[2];
-		if(str[3].Compare("Да")==0) {
+		if(str[3].Compare(cp("Да"))==0) {
 			CheckBox1->Checked=true;
 		} else {
 			CheckBox1->Checked=false;
 		};
-		if(str[4].Compare("Да")==0) {
+		if(str[4].Compare(cp("Да"))==0) {
 			CheckBox2->Checked=true;
 		} else {
 			CheckBox2->Checked=false;
 		};
-		if(str[5].Compare("Нет")==0) {
+		if(str[5].Compare(cp("Нет"))==0) {
 			Form23->ComboBox1->ItemIndex = 0;
 		} else {
 			if(str[5].Compare("HELO")==0) {
@@ -169,16 +170,16 @@ void __fastcall TForm23::SpeedButton3Click(TObject *Sender)
 		String SSL;
 		String withoutDomain;
 		if(CheckBox1->Checked==true) {
-			SSL="Да";
+			SSL=cp("Да");
 		} else {
-			SSL="Нет";
+			SSL=cp("Нет");
 		};
 		if(CheckBox2->Checked==true) {
-			withoutDomain="Да";
+			withoutDomain=cp("Да");
 		} else {
-			withoutDomain="Нет";
+			withoutDomain=cp("Нет");
 		};
-		SMTPServers->Strings[StringGrid1->Row-1] = Edit1->Text+";"+Edit2->Text+";"+Edit3->Text+";"+SSL+";"+withoutDomain+";"+Form23->ComboBox1->Items->operator [](Form23->ComboBox1->ItemIndex) + ";";
+		SMTPServers->Strings[StringGrid1->Row-1] = Edit1->Text+";"+Edit2->Text+";"+Edit3->Text+";"+SSL+";"+withoutDomain+";"+(Form23->ComboBox1->ItemIndex == 0 ? cp("Нет") : Form23->ComboBox1->Items->operator [](Form23->ComboBox1->ItemIndex)) + ";";
 		SMTPServers->SaveToFile(ExtractFileDir(ParamStr(0))+"\\SMTPServers.txt");
 	} catch (...) {
 		//SMTPServers->Clear();

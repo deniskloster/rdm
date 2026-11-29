@@ -3,6 +3,7 @@
 #include <vcl.h>
 #pragma hdrstop
 #include "Unit1.h"
+#include "Lang.h"
 #include "Unit13.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -36,7 +37,7 @@ void __fastcall TForm13::SpeedButton1Click(TObject *Sender)
 			};
 		}
 		catch(Exception * ex) {
-			ShowMessage("Не удалось переименовать файл из-за ошибки: " +
+			ShowMessage(tr("Не удалось переименовать файл из-за ошибки: ") +
 				ex->Message);
 		}
 		Form1->LoadBases(index);

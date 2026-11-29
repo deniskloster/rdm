@@ -60,9 +60,9 @@ object Form4: TForm4
     OnClick = RadioButton1Click
   end
   object RadioButton2: TRadioButton
-    Left = 304
+    Left = 294
     Top = 12
-    Width = 120
+    Width = 176
     Height = 17
     Caption = #1050#1086#1087#1080#1103' '#1082#1072#1084#1087#1072#1085#1080#1080
     TabOrder = 2

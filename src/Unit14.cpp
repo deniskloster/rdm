@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit14.h"
+#include "Lang.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
@@ -20,10 +21,10 @@ void __fastcall TForm14::FormShow(TObject *Sender)
 	CheckListBox1->Clear();
 	if (FileExists(Form14->PathBase) == true) {
 		CheckListBox1->Items = Form14->FiltersList;
-		Label1->Caption = "Выберите фильтры";
+		Label1->Caption = tr("Выберите фильтры");
 	}
 	else {
-		Label1->Caption = "Не найден файл базы";
+		Label1->Caption = tr("Не найден файл базы");
 	};
 }
 //---------------------------------------------------------------------------
@@ -46,7 +47,7 @@ void __fastcall TForm14::SpeedButton2Click(TObject *Sender)
 
 void __fastcall TForm14::SpeedButton3Click(TObject *Sender)
 {
-	if (MessageDlg("Вы уверены, чо хотите перенести адреса выделенных фильтров в базу?", mtConfirmation,
+	if (MessageDlg(tr("Вы уверены, что хотите перенести адреса выделенных фильтров в базу?"), mtConfirmation,
 			TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
 
 	TStringList *temp = new TStringList;
@@ -66,9 +67,9 @@ void __fastcall TForm14::SpeedButton3Click(TObject *Sender)
 	String tempString;
 	if (bigTemp->Count > 0) {
 		bigTemp->SaveToFile(Form14->PathBase);
-		ShowMessage("В базу перенесено "+IntToStr(bigTemp->Count)+" адресов");
+		ShowMessage(tr("В базу перенесено ")+IntToStr(bigTemp->Count)+tr(" адресов"));
 	} else {
-		ShowMessage("В базу перенесено "+IntToStr(bigTemp->Count)+" адресов");
+		ShowMessage(tr("В базу перенесено ")+IntToStr(bigTemp->Count)+tr(" адресов"));
     }
 	delete temp;
 	delete bigTemp;

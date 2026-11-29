@@ -4,13 +4,13 @@
 #pragma hdrstop
 
 #include "Unit6.h"
+#include "Lang.h"
 #include "Unit1.h"
 #include <IniFiles.hpp>
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TForm6 *Form6;
-String Form6Lang[5];
 TStringList *temp;
 
 // ---------------------------------------------------------------------------
@@ -20,13 +20,6 @@ __fastcall TForm6::TForm6(TComponent* Owner) : TForm(Owner) {
 
 // ---------------------------------------------------------------------------
 void __fastcall TForm6::FormShow(TObject *Sender) {
-	try {
-		for (int i = 0; i < 5; i++) {
-			Form6Lang[i] = Form1->LanguagesList->Lines->operator[](i + 237);
-		};
-	} catch (...) {
-		// LanguagesList not populated
-	}
 	try{
 		temp->LoadFromFile(Path);
 	} catch(...) {
@@ -34,9 +27,9 @@ void __fastcall TForm6::FormShow(TObject *Sender) {
     }
 	RichEdit1->Text = temp->Text;
 	Label2->Caption=IntToStr(RichEdit1->Lines->Count);
-	if(Form6->Caption.Pos("Редактирование фильтра")>0) {
+	if(Form6->Tag == 1) {
 		CheckListBox1->Clear();
-		CheckListBox1->Items->Append("Удалить аккаунт");
+		CheckListBox1->Items->Append(tr("Удалить аккаунт"));
 		String pp = Path;
 		pp.Delete(pp.Length()-3,4);
 		String t;

@@ -9,6 +9,7 @@
 #include <Vcl.Styles.hpp>
 #include <Vcl.Themes.hpp>
 #include "src\Theme.h"
+#include "src\Lang.h"
 #include "src\UiShots.h"
 USEFORM("src\\Unit22.cpp", Form22);
 USEFORM("src\\Unit24.cpp", Form24);
@@ -32,6 +33,7 @@ USEFORM("src\\Unit15.cpp", Form15);
 USEFORM("src\\Unit12.cpp", Form12);
 USEFORM("src\\Unit1.cpp", Form1);
 USEFORM("src\\Unit10.cpp", Form10);
+USEFORM("src\\SettingsForm.cpp", SettingsForm);
 //---------------------------------------------------------------------------
 int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 {
@@ -50,6 +52,8 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 		Application->MainFormOnTaskBar = true;
 		// Dark or light VCL style from Options.ini, before any form exists.
 		theme::Init();
+		// English or Russian (Options.ini [View] Language, English by default).
+		i18n::Init();
 		// Form1 is created first, so it becomes the main form. Its constructor
 		// does not touch other forms; the dialogs are created right after it.
 		Application->CreateForm(__classid(TForm1), &Form1);
@@ -74,6 +78,9 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 		Application->CreateForm(__classid(TForm23), &Form23);
 		Application->CreateForm(__classid(TForm24), &Form24);
 		Application->CreateForm(__classid(TForm26), &Form26);
+		Application->CreateForm(__classid(TSettingsForm), &SettingsForm);
+		// The forms are written in Russian: translate them all at once.
+		i18n::ApplyAll();
 		if (UiShotsRequested())
 			StartUiShots();
 		Application->Run();

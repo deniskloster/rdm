@@ -1,0 +1,27 @@
+# What's new in RDM
+
+## 3.4.0 — 2026-11-29
+- English interface. It is the default on the first start; switch to Russian in Settings.
+- Settings window: the gear button at the top left. Language, theme and notifications in one place.
+- Telegram notifications: mailing started, finished or stopped, and a progress report every N minutes. Works through a SOCKS5 or HTTP proxy.
+- This list of changes, in the chosen language.
+- The statistics table fills its panel, and every row has the right label.
+- Removed: the old SMS notification leftovers.
+- Fixed: a crash in the preview and at the mailing start (a field of the thread data was not cleared).
+
+## 3.3.0 — 2026-11-29
+- Dark and light themes, switched with the sun/moon button.
+- Message and header editors: line numbers, current line, HTML and macro highlighting.
+- New layout of the main window, the mailing bases tab and all dialogs.
+- Icon buttons and tables in the theme colours, numbers with thousands separators.
+
+## 3.2.0 — 2026-11-29
+- DKIM rewritten: rsa-sha256, relaxed/relaxed; keys are created in the program.
+- DMARC record builder and a DNS check of DKIM, DMARC and SPF.
+- Fast base operations: count, subtract a file or URL, shuffle, take lines, count what is left.
+- The program is called RDM everywhere; the main window opens at once.
+- Removed: profiles, the image section and the IMAGE and GIF macros.
+
+## 3.1.0 — 2026-11-28
+- Built with RAD Studio 13 for 64-bit Windows; all libraries are in the project.
+- Fixed a crash when the main window opened.

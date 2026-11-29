@@ -3,6 +3,7 @@
 #include <vcl.h>
 #pragma hdrstop
 #include "Unit1.h"
+#include "Lang.h"
 #include "Unit4.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -70,10 +71,10 @@ void __fastcall TForm4::RadioButton1Click(TObject *Sender)
 void __fastcall TForm4::SpeedButton1Click(TObject *Sender)
 {
 	if (ListBox1->ItemIndex < 0)
-		ShowMessage("Не выбрано ни одной категории");
+		ShowMessage(tr("Не выбрано ни одной категории"));
 	else {
 		if (Edit1->Text.Length() < 1)
-			ShowMessage("Не указано наименование кампании");
+			ShowMessage(tr("Не указано наименование кампании"));
 		else {
 			bool good = true;
 			String name;
@@ -88,7 +89,7 @@ void __fastcall TForm4::SpeedButton1Click(TObject *Sender)
 			};
 			if (good == false)
 				ShowMessage(
-				"Наименование кампании не должно совпадать с наименованием других кампаний или категории");
+				tr("Наименование кампании не должно совпадать с наименованием других кампаний или категории"));
 			else {
 
 				if (RadioButton2->Checked == false) {
@@ -135,7 +136,7 @@ void __fastcall TForm4::SpeedButton1Click(TObject *Sender)
 				}
 				else {
 					if (ListBox2->ItemIndex < 0)
-						ShowMessage("Не выбрано ни одной кампании");
+						ShowMessage(tr("Не выбрано ни одной кампании"));
 					else {
 						if (ListBox1->ItemIndex == ListBox1->Items->Count - 1) {
 							// копируем каталог

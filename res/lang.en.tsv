@@ -1,0 +1,462 @@
+# RDM interface: Russian<TAB>English. \n is a new line. Checked by tests/i18n_check.py.
+Статистика	Statistics
+Мастер	Wizard
+Уведомление	Notifications
+Старт	Start
+Продолжить	Resume
+Стоп	Stop
+Тест	Test
+Изменить	Edit
+Тестовый ящик	Test mailbox
+Тело письма	Message
+Имя отправителя	Sender name
+Адрес отправителя	Sender address
+Тема	Subject
+Макросы	Macros
+Предпросмотр	Preview
+Случайно	Random
+Название шаблона	Template name
+Удалить	Delete
+Добавить	Add
+Заголовок	Headers
+Настройки	Settings
+Письмо	Message
+Параметры	Options
+Получателей	Recipients
+Потоков	Threads
+Тайм-аут	Timeout
+HELO-имя	HELO name
+Удалённый DNS	Remote DNS
+Без HELO/EHLO	No HELO/EHLO
+MX-сервер	MX server
+Изменить список	Edit list
+Автоопределение	Auto-detect
+Пауза	Pause
+писем до паузы	messages before pause
+длительность паузы, мин	pause length, min
+Использовать	Use
+Соединение	Connection
+Метод отправки	Sending method
+Список SMTP-серверов	SMTP servers
+SMTP аккаунты	SMTP accounts
+Использовать прокси	Use proxies
+Список аккаунтов	Accounts
+Количество строк:	Lines:
+Последовательно	In order
+Импорт	Import
+Перемешать	Shuffle
+Удалить нерабочие	Remove dead
+Список прокси	Proxies
+Выгрузить	Export
+С URL	From URL
+Подписывать письма DKIM	Sign messages with DKIM
+Сохранённые ключи	Saved keys
+Удалить ключ	Delete key
+Домен	Domain
+Селектор	Selector
+Длина ключа	Key length
+Создать ключ	Create key
+Сохранить	Save
+Проверить	Check
+Закрытый ключ (PEM)	Private key (PEM)
+Политика	Policy
+none - только отчёты	none - reports only
+quarantine - в спам	quarantine - to spam
+reject - отклонять	reject - refuse
+Отчёты (rua)	Reports (rua)
+dmarc@ваш-домен	dmarc@your-domain
+Процент (pct)	Percent (pct)
+Строгое выравнивание (adkim=s, aspf=s)	Strict alignment (adkim=s, aspf=s)
+DNS-записи и проверка	DNS records and check
+Журнал	Log
+Фильтры	Filters
+Показать	Show
+Очистить	Clear
+Все	All
+В базу	To base
+Обновить	Refresh
+Автообновление	Auto refresh
+Дополнительно	More
+Автостоп	Auto stop
+Заморозка, мин	Freeze, min
+Табличный вид	Table view
+Открыть сохранённые	Open saved
+Базы рассылки	Mailing bases
+Сейчас в базе:	Now in base:
+Пересчитать	Recount
+Открыть	Open
+Операции с базой	Base operations
+Выбрать из базы	Take from base
+Вычесть	Subtract
+Обзор	Browse
+Файл или адрес со списком для вычитания	File or URL with the list to subtract
+Взять строк	Lines to take
+Осталось отправить	Left to send
+Базы кампании	Campaign bases
+От какого числа	From date
+До какого числа	To date
+Применить фильтр	Apply filter
+Ключ оффера	Offer key
+Кодировка	Encoding
+Что нового	What's new
+Категории	Categories
+Кампании	Campaigns
+Переименовать	Rename
+Обнулить	Reset
+писем/час	messages/hour
+писем/минуту	messages/minute
+Копировать в кампании	Copy to campaigns
+Системные макросы	System macros
+Пользовательские макросы	User macros
+Добавить макрос	Add macro
+Название макроса	Macro name
+Строк:	Lines:
+Из файла	From file
+Записать	Save
+Загружать макросы в память	Keep macros in memory
+FROM_NAME - возвращает значение поля "Имя отправителя" во вкладке "Тело письма"	FROM_NAME - the "Sender name" field of the "Message" tab
+FROM_ADDRESS - возвращает значение поля "Адрес отправителя" во вкладке "Тело письма"	FROM_ADDRESS - the "Sender address" field of the "Message" tab
+SUBJECT - возвращает значение поля "Тема" во вкладке "Тело письма"	SUBJECT - the "Subject" field of the "Message" tab
+BOUNDARY - возвращет сгенерированный boundary. Алгоритм генерации можно указать во вкладке "Макросы". Можно указывать номер boundary от 1 до 9, например {%BOUNDARY5%} для использования нескольких boundary в заголовке	BOUNDARY - a generated MIME boundary. The algorithm is set on the "Macros" tab. Add a number from 1 to 9, e.g. {%BOUNDARY5%}, to use several boundaries in the headers
+PROXY - возвращет хост используемого прокси	PROXY - the host of the proxy in use
+LOGIN - возвращает логин получателя (до знака "@")	LOGIN - the recipient login (before "@")
+DOMAIN - возвращает домен получателя (после знака "@")	DOMAIN - the recipient domain (after "@")
+RND_ALL - возвращает сгенерированную строку указанной длины и с использованием указанных символов. Синтаксис: {%RND_ALL(a;b;c;d;e;F1-F2)%}, где a,b,c,d и e - ключи, могут принимать значения 0 (выкл) или 1 (вкл), а F1-F2 - диапазон длины генерируемой строки. Описание ключей: a - использовать цифры, b - использовать строчные английские символы, c - использовать заглавные английские символы, d - использовать строчные русские символы, e - использовать заглавные русские символы. Пример: {%RND_ALL(1;1;1;0;0;10-15)%} - сгенерирует строку, содержащую цифры и строчные и заглавные английские символы, длиной от 10 до 15 символов.	RND_ALL - a random string of the given length and characters. Syntax: {%RND_ALL(a;b;c;d;e;F1-F2)%}, where a, b, c, d and e are switches, 0 (off) or 1 (on), and F1-F2 is the length range. Switches: a - digits, b - lowercase Latin letters, c - uppercase Latin letters, d - lowercase Russian letters, e - uppercase Russian letters. Example: {%RND_ALL(1;1;1;0;0;10-15)%} gives 10 to 15 digits and Latin letters.
+RND_IP - генерирует IP-адрес. Синтаксис %RND_IP(a.b.c.d), где a,b,c и d - либо число в диапазоне от 0 до 255, либо *. Знак "*" сгенерирует случайное число от 0 до 255. Пример: %RND_IP(192.168.*.*) = 192.168.27.136	RND_IP - an IP address. Syntax %RND_IP(a.b.c.d), where a, b, c and d are numbers from 0 to 255 or *. A "*" gives a random number from 0 to 255. Example: %RND_IP(192.168.*.*) = 192.168.27.136
+DATE_TIME - возвращает время и дату в виде "Wed Jan 29 13:17:41 2014", имеет один параметр, обязательно указывающийся в скобках. Синтаксис: {%DATE_TIME(a)%}. Если а=0, то макрос возвращает текущее время и дату. Если а=1, то макрос возвращает случайное время и текущую дату.	DATE_TIME - date and time as "Wed Jan 29 13:17:41 2014". It takes one parameter in brackets. Syntax: {%DATE_TIME(a)%}. With a=0 it gives the current date and time, with a=1 the current date and a random time.
+OR - возвращает случайную строку из параметров. Синтаксис: {%OR{a|b|c|...|z}%}. Пример: {%OR{1|2|синий|хлеб|мышка}%} = хлеб. Примечание: в качестве параметров можно указывать другие макросы.	OR - one of the parameters at random. Syntax: {%OR{a|b|c|...|z}%}. Example: {%OR{1|2|blue|bread|mouse}%} = bread. Parameters may contain other macros.
+RANGE - возвращает число в указанном диапазоне. Синтаксис: {%RANGE(a-b)%}, где a и b - целые числа. Пример: {%RANGE(1800-2500)%} = 1967	RANGE - a number in the range. Syntax: {%RANGE(a-b)%}, where a and b are integers. Example: {%RANGE(1800-2500)%} = 1967
+TAG_OPEN - случайно вставляет один из трех тегов (<b>,<i>,<u>) в текст, находящийся между макросами {%TAG_OPEN%} и {%TAG_CLOSE%}	TAG_OPEN - wraps the text between {%TAG_OPEN%} and {%TAG_CLOSE%} in one of three random tags (<b>, <i>, <u>)
+TAG_CLOSE - случайно вставляет один из трех тегов (<b>,<i>,<u>) в текст, находящийся между макросами {%TAG_OPEN%} и {%TAG_CLOSE%}	TAG_CLOSE - wraps the text between {%TAG_OPEN%} and {%TAG_CLOSE%} in one of three random tags (<b>, <i>, <u>)
+STR_OPEN - меняет местами строки, находящиеся между макросами {%STR_OPEN%} и {%STR_CLOSE%} включительно (!).	STR_OPEN - shuffles the lines between {%STR_OPEN%} and {%STR_CLOSE%}, the macro lines included (!).
+STR_CLOSE - меняет местами строки, находящиеся между макросами {%STR_OPEN%} и {%STR_CLOSE%} включительно (!).	STR_CLOSE - shuffles the lines between {%STR_OPEN%} and {%STR_CLOSE%}, the macro lines included (!).
+RESYM_OPEN - заменяет русские символы на похожие английские в тексте, находящемся между макросами {%RESYM_OPEN%} и {%RESYM_CLOSE%}	RESYM_OPEN - replaces Russian letters with look-alike Latin ones between {%RESYM_OPEN%} and {%RESYM_CLOSE%}
+RESYM_CLOSE - заменяет русские символы на похожие английские в тексте, находящемся между макросами {%RESYM_OPEN%} и {%RESYM_CLOSE%}	RESYM_CLOSE - replaces Russian letters with look-alike Latin ones between {%RESYM_OPEN%} and {%RESYM_CLOSE%}
+STR_INVIS - с 50% вероятностью скрывает строку, в начале которой указан макрос	STR_INVIS - hides the line that starts with this macro, with a 50% chance
+MESSAGE - возвращает тело письма. Примечание: необходимо ставить в заголовке.	MESSAGE - the message body. Put it in the headers.
+USER_ - указывает пользовательский макрос. После этого макроса необходимо указывать наименование пользовательского макроса и в скобках два целочисленных ключа (a;b), где a - 0,1,2 (0-последовательно,1-случайно,2-последовательно с удалением использованной строки), b - количество повторений одной строки макроса. Пример: {%USER_COLOR(1;1)%}	USER_ - a user macro. Add the macro name and two numbers in brackets (a;b): a - 0, 1 or 2 (0 - in order, 1 - random, 2 - in order, deleting used lines), b - how many times one line is repeated. Example: {%USER_COLOR(1;1)%}
+RND_SYMBOLS - возвращает строку из графических символов. {%RND_SYMBOLS(a;b-c)%}, где a - 0 или 1 (0-последовательно,1-случайно), b и c - диапазон длины строки. Пример {%RND_SYMBOLS(1;5-10)%}.	RND_SYMBOLS - a string of graphic symbols. {%RND_SYMBOLS(a;b-c)%}, where a is 0 or 1 (0 - in order, 1 - random), b and c - the length range. Example {%RND_SYMBOLS(1;5-10)%}.
+RECIPIENT_NAME - возвращает имя пользователя из базы, введенное через ";" после адреса. Пример записи в базе user@domain.ru;Алексей Попов	RECIPIENT_NAME - the recipient name from the base, written after the address and ";". Example base line: user@domain.com;John Smith
+MULTI - множит текст. {%MULTI{TEXT;a-b}%}, где TEXT, это текст, который будет множиться (в качестве текста можно использовать макросы), a и b - диапазон множителя.	MULTI - repeats text. {%MULTI{TEXT;a-b}%}, where TEXT is the text to repeat (it may contain macros), a and b - the range of repeats.
+URL_OPEN - кодирует текст внутри макросов {%URL_OPEN%} и {%URL_CLOSE%} в URLEncoded	URL_OPEN - URL-encodes the text between {%URL_OPEN%} and {%URL_CLOSE%}
+URL_CLOSE - кодирует текст внутри макросов {%URL_OPEN%} и {%URL_CLOSE%} в URLEncoded	URL_CLOSE - URL-encodes the text between {%URL_OPEN%} and {%URL_CLOSE%}
+BASE64_OPEN - кодирует текст внутри макросов {%BASE64_OPEN%} и {%BASE64_CLOSE%} в Base64	BASE64_OPEN - Base64-encodes the text between {%BASE64_OPEN%} and {%BASE64_CLOSE%}
+BASE64_CLOSE - кодирует текст внутри макросов {%BASE64_OPEN%} и {%BASE64_CLOSE%} в Base64	BASE64_CLOSE - Base64-encodes the text between {%BASE64_OPEN%} and {%BASE64_CLOSE%}
+GET - возвращает результат GET запроса. В скобках указывается адрес. Пример {%URL(http://example.com/headers?mode=0)%}	GET - the response of a GET request to the address in brackets. Example {%URL(http://example.com/headers?mode=0)%}
+HEX - преобразует десятичную цифру в hex символ. Пример {%HEX(189)%}	HEX - a decimal number as hex. Example {%HEX(189)%}
+RECIPIENTS - возвращает список получателей через запятую	RECIPIENTS - the recipients, comma-separated
+ENCODING - возвращает выбранную кодировку. Настроить можно во вкладке "Макросы"	ENCODING - the selected encoding. Set it on the "Macros" tab
+Опции запуска рассылки	Mailing start options
+Перемешивать аккаунты	Shuffle accounts
+Перемешивать прокси	Shuffle proxies
+Постоянное HELO-имя	Fixed HELO name
+Удалять из файла нерабочие аккаунты	Remove dead accounts from the file
+Делать новую выборку из базы	Take a new sample from the base
+Очищать журнал	Clear the log
+Переименовать базу	Rename base
+Новое название базы	New base name
+Перенести в базу	Move to base
+Не найден файл базы	Base file not found
+Выделить все	Select all
+Снять все	Clear all
+Перенести	Move
+Отметьте фильтры	Select filters
+Применить	Apply
+Писем за 10 секунд	Messages per 10 seconds
+Копирование макросов в кампании	Copy macros to campaigns
+В кампании	To campaigns
+Копировать	Copy
+Создать категорию	New category
+Название категории	Category name
+Создать	Create
+Тестовые ящики	Test mailboxes
+Отмена	Cancel
+Выбранный	Selected
+SMTP-серверы	SMTP servers
+Адрес	Address
+Порт	Port
+Без домена	No domain
+Журналы	Logs
+Удалить категорию	Delete category
+Отметьте категории для удаления	Select the categories to delete
+Создать кампанию	New campaign
+Категория	Category
+Название кампании	Campaign name
+Копировать из	Copy from
+Новая	New
+Копия кампании	Copy of a campaign
+Удалить кампанию	Delete campaign
+Выберите категорию и отметьте кампании для удаления	Pick a category and select the campaigns to delete
+Редактирование	Edit
+Правила	Rules
+Количество строк	Lines
+Перевод строки	Line break
+Добавить фильтр	Add filter
+Маски для фильтра	Filter masks
+Название фильтра	Filter name
+Просмотр фильтра	Filter
+Вес:	Size:
+Ошибка в функции myRand	Error in function myRand
+Ошибка в функции ShowButtons	Error in function ShowButtons
+Ошибка в функции USER	Error in function USER
+Ошибка в функции DateTime	Error in function DateTime
+Ошибка в функции RND_IP	Error in function RND_IP
+Ошибка в функции RND_ALL	Error in function RND_ALL
+Ошибка в функции SendError	Error in function SendError
+Ошибка в функции CountReconectThread	Error in function CountReconectThread
+Ошибка в функции StartThread	Error in function StartThread
+Ошибка в функции MyDeleteDir	Error in function MyDeleteDir
+Ошибка в функции MyCopyFiles	Error in function MyCopyFiles
+Ошибка в функции DeleteCategories	Error in function DeleteCategories
+Ошибка в функции InsertCategories	Error in function InsertCategories
+Ошибка в функции LoadFilters	Error in function LoadFilters
+Ошибка в функции LoadBases	Error in function LoadBases
+Ошибка в функции LoadDateBases	Error in function LoadDateBases
+Ошибка в функции LoadVCL	Error in function LoadVCL
+Ошибка в функции ClearCategories	Error in function ClearCategories
+Ошибка в функции LoadListView	Error in function LoadListView
+Ошибка в функции LoadDateBases x01	Error in function LoadDateBases x01
+Проблема в функции ShowProccessTree	Error in function ShowProccessTree
+Ошибка в расшифровке макроса INVIS	Cannot expand macro INVIS
+Ошибка в расшифровке макроса STR_OPEN_CLOSE	Cannot expand macro STR_OPEN_CLOSE
+Ошибка в расшифровке макроса OR	Cannot expand macro OR
+Ошибка в расшифровке макроса RECIPIENTS	Cannot expand macro RECIPIENTS
+Ошибка в расшифровке макроса GET	Cannot expand macro GET
+Ошибка в расшифровке макроса MULTI	Cannot expand macro MULTI
+Ошибка в расшифровке макроса FROM_NAME	Cannot expand macro FROM_NAME
+Ошибка в расшифровке макроса MESSAGE	Cannot expand macro MESSAGE
+Ошибка в расшифровке макроса FROM_ADDRESS	Cannot expand macro FROM_ADDRESS
+Ошибка в расшифровке макроса SUBJECT	Cannot expand macro SUBJECT
+Ошибка в расшифровке макроса ENCODING	Cannot expand macro ENCODING
+Ошибка в расшифровке макроса BOUNDARY	Cannot expand macro BOUNDARY
+Ошибка в расшифровке макроса PROXY	Cannot expand macro PROXY
+Ошибка в расшифровке макроса LOGIN	Cannot expand macro LOGIN
+Ошибка в расшифровке макроса DOMAIN	Cannot expand macro DOMAIN
+Ошибка в расшифровке макроса RND_ALL	Cannot expand macro RND_ALL
+Ошибка в расшифровке макроса RND_SYMBOLS	Cannot expand macro RND_SYMBOLS
+Ошибка в расшифровке макроса USER_	Cannot expand macro USER_
+Ошибка в расшифровке макроса RND_IP	Cannot expand macro RND_IP
+Ошибка в расшифровке макроса DATE_TIME	Cannot expand macro DATE_TIME
+Ошибка в расшифровке макроса RANGE	Cannot expand macro RANGE
+Ошибка в расшифровке макроса HEX	Cannot expand macro HEX
+Ошибка в расшифровке макроса RESYM_OPEN_CLOSE	Cannot expand macro RESYM_OPEN_CLOSE
+Ошибка в расшифровке макроса TAG_OPEN_CLOSE	Cannot expand macro TAG_OPEN_CLOSE
+Ошибка в расшифровке макроса URL_OPEN_CLOSE	Cannot expand macro URL_OPEN_CLOSE
+Ошибка в расшифровке макроса BASE64_OPEN_CLOSE	Cannot expand macro BASE64_OPEN_CLOSE
+DKIM: ключ 	DKIM: key 
+ не загружен: 	 not loaded: 
+DKIM: ошибка подписи: 	DKIM: signing error: 
+DKIM: нет ключа для домена 	DKIM: no key for domain 
+Не удалось открыть 	Cannot open 
+Ошибка чтения 	Read error 
+Не удалось записать 	Cannot write 
+Файл больше 4 ГБ: 	File larger than 4 GB: 
+Не хватает памяти: 	Out of memory: 
+Операция отменена	Operation cancelled
+Ошибка операции с базой	Base operation failed
+Готово	Done
+Соединяемся с сервером	Connecting to the server
+Поднимаем ssl соединение	Starting SSL
+Подключено	Connected
+Сервер: 	Server: 
+Клиент: 	Client: 
+Клиент: (длинный заголовок)	Client: (long header)
+Отправлено 	Sent 
+Ошибка 	Error 
+Успешно отправлено	Sent successfully
+Ошибка: 	Error: 
+Ошибка	Error
+Ошибка удаления компонентов	Error freeing components
+Поток номер 	Thread 
+ заснул на 	 sleeps for 
+ минут...	 minutes...
+не используется	not used
+Кончились аккаунты	No accounts left
+;успешно отправлено	;sent successfully
+Необрабатываемое исключение 	Unhandled exception 
+;необрабатываемое исключение 	;unhandled exception 
+ ошибка статистики 	 statistics error 
+ ошибка статистики	 statistics error
+ ошибка конечной статистики	 final statistics error
+test@test.ru;Иван Иванов	test@example.com;John Smith
+Ошибка в создании потока	Cannot create a thread
+Дата	Date
+Отправлено	Sent
+Ошибки	Errors
+Время	Time
+Открыто писем	Opened
+Переходов	Clicks
+Категория: "	Category: "
+Количество строк: 	Lines: 
+Категория 1	Category 1
+Базы	Bases
+Дата изменения	Modified
+Кампания	Campaign
+Список изменений	What's new
+Опции запуска	Start options
+Изменить список кодировок	Edit the encoding list
+Наименование кампании не должно совпадать с наименованием других кампаний или категории	The campaign name must differ from other campaigns and categories
+Редактирование имени отправителя	Edit sender names
+Редактирование адреса отправителя	Edit sender addresses
+Редактирование темы	Edit subjects
+Редактирование фильтра 	Edit filter 
+Вы уверены, что хотите удалить фильтр 	Delete filter 
+Не выделен ни один заголовок	No header template is selected
+Не удалось загрузить фильтры\n	Cannot load the filters\n
+Редактирование mx-сервера	Edit MX servers
+Подготовка запуска потоков	Preparing threads
+Вы уверены, что закончили предыдущую рассылку?	Is the previous mailing finished?
+Загрузка базы	Loading the base
+Подготовка потока 	Preparing thread 
+Потоки запущены	Threads started
+Не удалось запустить рассылку. Пожалуйста, проверьте настройки и соединение.	Cannot start the mailing. Check the settings and the connection.
+Не удалось загрузить макросы\n	Cannot load the macros\n
+Слишком много потоков на один прокси	Too many threads per proxy
+Ошибка в Timer1 	Error in Timer1 
+Точно очистить фильтр 	Clear filter 
+Укажите базу и файл (или URL) с адресами для вычитания	Choose a base and a file (or URL) with the addresses to subtract
+Загрузка списка и вычитание...	Loading the list and subtracting...
+Вычитание...	Subtracting...
+Удалено 	Removed 
+, осталось 	, left 
+Перемешивание...	Shuffling...
+Перемешано строк: 	Lines shuffled: 
+Выберите базу в списке	Choose a base in the list
+Укажите, сколько строк взять из базы	Enter how many lines to take from the base
+Выборка из базы...	Taking lines from the base...
+Взято 	Taken 
+ строк, в базе 	 lines; base 
+ осталось 	 has 
+Вы действительно хотите Удалить базу 	Delete base 
+База удалена!	Base deleted.
+Вы действительно хотите очистить базу?	Clear the base?
+Пересчёт баз...	Counting bases...
+ошибка загрузки MessageAllTime.txt	cannot load MessageAllTime.txt
+ошибка сохранения MessageAllTime.txt	cannot save MessageAllTime.txt
+Ошибка в DateTimer: 	Error in DateTimer: 
+Ошибка в DateTimer	Error in DateTimer
+Вы уверены, что хотите очистить все фильтры?	Clear all filters?
+Подсчёт строк...	Counting lines...
+<домен>	<domain>
+<селектор>	<selector>
+Ключа нет: нажмите "Создать ключ" или вставьте свой закрытый ключ (PEM).	No key: click "Create key" or paste your private key (PEM).
+Ключ не распознан: 	Key not recognised: 
+DKIM, TXT-запись (ключ RSA 	DKIM, TXT record (RSA key 
+ бит):	 bits):
+  Имя:      	  Name:     
+  Значение: 	  Value:    
+DMARC, TXT-запись:	DMARC, TXT record:
+  Имя:      _dmarc.	  Name:     _dmarc.
+  Совет: укажите адрес для отчётов (rua), например dmarc@	  Tip: set an address for reports (rua), e.g. dmarc@
+  p=none только собирает отчёты. Когда отчёты чистые, переходите на quarantine, затем на reject.	  p=none only collects reports. When the reports are clean, move to quarantine, then to reject.
+Не удалось прочитать ключ 	Cannot read the key 
+Укажите домен отправителя, например example.com	Enter the sender domain, e.g. example.com
+Заменить текущий ключ новым?	Replace the current key with a new one?
+Не удалось создать ключ: 	Cannot create the key: 
+Новый ключ создан. Нажмите "Сохранить" и добавьте записи ниже в DNS домена.	New key created. Click "Save" and add the records below to the domain DNS.
+Селектор: латинские буквы, цифры, '-', '_' или '.', например rdm1	Selector: Latin letters, digits, '-', '_' or '.', e.g. rdm1
+Не удалось сохранить ключ: 	Cannot save the key: 
+Ключ сохранён: PrivateKey\\	Key saved: PrivateKey\\
+Удалить ключ DKIM для домена 	Delete the DKIM key for 
+Ключ:  ошибка, 	Key:   error, 
+Ключ:  RSA 	Key:   RSA 
+ бит, прочитан	 bits, read
+Подпись: ошибка, 	Sign:  error, 
+Подпись: не проходит проверку, 	Sign:  verification failed, 
+Подпись: тестовое письмо подписано и проверено (rsa-sha256, relaxed/relaxed)	Sign:  test message signed and verified (rsa-sha256, relaxed/relaxed)
+DNS:   укажите домен и селектор	DNS:   enter the domain and selector
+ не найдена (	 not found (
+DNS DKIM:  запись есть, но без p=	DNS DKIM:  record found, but without p=
+DNS DKIM:  запись найдена, ключ совпадает	DNS DKIM:  record found, key matches
+DNS DKIM:  запись найдена, но ключ в DNS другой	DNS DKIM:  record found, but the DNS key is different
+ не найдена	 not found
+DNS SPF:   не найдена (для DMARC нужна SPF или DKIM)	DNS SPF:   not found (DMARC needs SPF or DKIM)
+Проверка 	Check 
+Категория:	Category:
+Вы уверены, что хотите обнулить статистику кампании - 	Reset the statistics of campaign 
+Подсчёт оставшихся...	Counting what is left...
+Осталось 	Left 
+, уже отправлено 	, already sent 
+Файл 	File 
+.txt уже существует в выбранной кампании. Перезаписать его?	.txt already exists in this campaign. Overwrite it?
+База добавлена!	Base added.
+Редактирование кодировки	Edit encodings
+Светлая тема	Light theme
+Тёмная тема	Dark theme
+Тему можно сменить, когда рассылка остановлена.	The theme can be changed when the mailing is stopped.
+Укажите название макроса.	Enter the macro name.
+Выберите файл макроса.	Choose the macro file.
+Макрос пустой: добавьте строки.	The macro is empty: add lines.
+Макрос с таким названием уже есть.	A macro with this name already exists.
+Макроса с таким названием нет.	There is no macro with this name.
+Не удалось переименовать файл из-за ошибки: 	Cannot rename the file: 
+Выберите фильтры	Select filters
+Вы уверены, что хотите перенести адреса выделенных фильтров в базу?	Move the addresses of the selected filters to the base?
+В базу перенесено 	Moved to the base: 
+ адресов	 addresses
+Введите название категории	Enter the category name
+Такое наименование уже существует	This name already exists
+Нет	No
+Да	Yes
+№ потока	Thread
+От кого	From
+Кому	To
+Прокси	Proxy
+Статус	Status
+Вы уверены, что хотите удалить все журналы?	Delete all logs?
+Не выбрано ни одной категории	No category is selected
+Не указано наименование кампании	Enter the campaign name
+Не выбрано ни одной кампании	No campaign is selected
+Не выделено ни одной категории	No category is selected
+Не выделено ни одной кампании	No campaign is selected
+Удалить аккаунт	Delete the account
+Введите наименование фильтра	Enter the filter name
+Введите маски для фильтра	Enter the filter masks
+Вес: 	Size: 
+ байт	 bytes
+Язык интерфейса	Interface language
+Тема оформления	Theme
+Язык и тему можно сменить, когда рассылка остановлена.	The language and the theme can be changed when the mailing is stopped.
+Отправлять уведомления в Telegram	Send notifications to Telegram
+Токен бота	Bot token
+socks5://логин:пароль@хост:порт	socks5://login:password@host:port
+Когда отправлять	When to send
+Рассылка запущена	Mailing started
+Рассылка завершена или остановлена	Mailing finished or stopped
+Отчёт каждые	Report every
+мин	min
+Отправить тест	Send a test
+Токен даёт @BotFather (команда /newbot). Напишите своему боту любое сообщение, а Chat ID узнайте, например, у @userinfobot. Если api.telegram.org недоступен, укажите прокси.	Get the token from @BotFather (the /newbot command). Write any message to your bot and get your Chat ID, for example, from @userinfobot. If api.telegram.org is blocked, set a proxy.
+Закрыть	Close
+Общие	General
+Уведомления	Notifications
+Тёмная	Dark
+Светлая	Light
+Укажите токен бота и Chat ID.	Enter the bot token and the Chat ID.
+Отправляю...	Sending...
+тестовое сообщение, уведомления работают.	test message, notifications work.
+Сообщение отправлено.	Message sent.
+Не отправлено: 	Not sent: 
+В работе	In progress
+Доставлено, %	Delivered, %
+Скорость	Speed
+Потоки	Threads
+Длительность	Duration
+Обработано	Processed
+Ср. тайм-аут	Avg. timeout
+За всё время	All time
+Осталось	Left
+До конца	Time left
+Успешно	Sent
+Последняя	Last run
+Язык можно сменить, когда рассылка остановлена.	The language can be changed when the mailing is stopped.
+Рассылка идёт	Mailing in progress
+Рассылка остановлена	Mailing stopped
+Рассылка завершена	Mailing finished
+В базе: 	In the base: 
+Отправлено: 	Sent: 
+, ошибки: 	, errors: 
+, осталось: 	, left: 
+Время: 	Time: 
+, скорость: 	, speed: 
+ писем/мин	 messages/min

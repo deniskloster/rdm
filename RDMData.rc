@@ -1,0 +1,5 @@
+// RDM data linked into the exe: the English dictionary and the changelogs.
+// Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
+LANG_EN      RCDATA "res\\lang.en.tsv"
+CHANGELOG_EN RCDATA "res\\changelog.en.md"
+CHANGELOG_RU RCDATA "res\\changelog.ru.md"

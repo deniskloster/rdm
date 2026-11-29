@@ -8,10 +8,11 @@ with DKIM and keeps per-campaign statistics.
 The application was written in 2014–2015 for RAD Studio XE7 and ported to
 **RAD Studio 13 (C++Builder, Win64)** in 2026. The online activation, telemetry,
 support-ticket and SMS-notification features depended on the original author's
-servers and have been removed. The program now works fully offline and stores
-all its data next to the executable.
+servers and have been removed. The program now works offline (only the optional
+Telegram notifications go online) and stores all its data next to the executable.
 
-> The user interface is in **Russian**.
+> The interface is in **English** (the default on the first start) and
+> **Russian**. Switch the language in **Settings** (the gear button).
 
 ![Main window, dark theme: campaign tree and header editor with line numbers and macros](assets/screenshots/main-window.png)
 
@@ -48,6 +49,13 @@ all its data next to the executable.
   sun/moon button in the bottom bar switches them, and the choice is kept in
   `Options.ini`. The message and header editors show line numbers and highlight
   HTML and `{%MACROS%}`.
+- **Telegram notifications.** A bot of yours reports when a mailing starts,
+  when it finishes or stops (with the totals) and, if you want, every N
+  minutes. Works directly or through a SOCKS5/HTTP proxy, which is needed where
+  `api.telegram.org` is blocked. Set it up in **Settings → Notifications**.
+- **Settings window** (the gear button at the top left): language, theme and
+  notifications. **What's new** (the clock button) shows the changes of each
+  version in the chosen language.
 
 ![Settings, light theme: DKIM and DMARC](assets/screenshots/settings.png)
 
@@ -56,7 +64,8 @@ all its data next to the executable.
 | | |
 |---|---|
 | Build | Windows 10/11 x64 with **Embarcadero RAD Studio 13 Florence** or **C++Builder 13** (BDS 37.0), including the Win64 C++ compiler |
-| Run | Windows 10/11 x64. Set the *Language for non-Unicode programs* to **Russian** (code page 1251), otherwise strings built in C++ code show up garbled |
+| Build machine | *Language for non-Unicode programs* = **Russian** (code page 1251): the compiler stores the Russian strings of the code in that code page |
+| Run | Windows 10/11 x64, any system language for the interface. To send Russian text in `windows-1251` messages, set the *Language for non-Unicode programs* to **Russian** |
 
 No other packages or libraries are needed. Synapse, SynEdit and the OpenSSL
 Win64 DLLs are vendored in [`third_party/`](third_party/) and built as part of
@@ -108,22 +117,30 @@ libraries there. To install RDM, copy these three files to any folder.
 
 ### DKIM and DMARC
 
-1. **Settings → DKIM**: enter the sender domain, click **Создать ключ**
-   (*Create key*) and **Сохранить** (*Save*). The key is stored as
+1. **Settings → DKIM** (the campaign settings tab): enter the sender domain,
+   click **Create key** and **Save**. The key is stored as
    `PrivateKey\<domain>.txt`. You can also paste your own PEM key (PKCS#1 or
    PKCS#8).
 2. Publish the two TXT records shown below the key: `<selector>._domainkey.<domain>`
    (DKIM) and `_dmarc.<domain>` (DMARC). Start with `p=none` and an address for
    reports, then move to `quarantine` and `reject`.
-3. Click **Проверить** (*Check*): the program signs a test message, verifies it
+3. Click **Check**: the program signs a test message, verifies it
    and compares the records in DNS with the key.
-4. Tick **Подписывать письма DKIM** (*Sign mail with DKIM*) in the campaign.
+4. Tick **Sign messages with DKIM** in the campaign.
    Each message is signed with the key of its From domain (or its parent
    domain).
 
 `tests/` has a self-test for the signing code: `tests\build-tests.cmd` builds
 `dkim_selftest.exe`, and `tests/verify_dkim.py` checks its output with
 [dkimpy](https://pypi.org/project/dkimpy/).
+
+## Translation
+
+Russian is the source language of the forms and the code. `res/lang.en.tsv`
+maps every Russian text to English (one `Russian<TAB>English` line per text)
+and is linked into the exe. Code wraps shown texts in `tr("...")` and Russian
+data values in `cp("...")` (`src/Lang.h`). `python3 tests/i18n_check.py` lists
+texts without English and Russian strings that are not wrapped.
 
 ## Project layout
 
@@ -132,9 +149,12 @@ RDM.cbproj         C++Builder project (Win64; Debug / Release)
 RDM.cpp            WinMain, form creation
 RDM_PCH.h          precompiled header
 build.cmd          command-line build
+RDMData.rc         links res/ into the exe
+res/               lang.en.tsv (Russian -> English), changelog.en.md / changelog.ru.md
 src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main window),
-                   Dkim.* (DKIM/DMARC), BaseTools.* (recipient base operations)
-tests/             DKIM self-test and dkimpy verifier
+                   SettingsForm.* (settings), Lang.* (translation), Telegram.*,
+                   Dkim.* (DKIM/DMARC), BaseTools.* (recipient base operations), Theme.*
+tests/             DKIM self-test, dkimpy verifier, i18n_check.py (translation check)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots
 ```

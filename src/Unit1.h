@@ -232,7 +232,6 @@ __published:	// IDE-managed Components
 	TPopupMenu *PopupMenuStat;
 	TMenuItem *N10;
 	TImageList *ImageList1;
-	TRichEdit *LanguagesList;
 	TRichEdit *SystemsMacros;
 	TIdEncoderMIME *IdEncoderMIME1;
 	TLabel *Label12;
@@ -407,10 +406,12 @@ __published:	// IDE-managed Components
 	void __fastcall StringGrid3DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
           TGridDrawState State);
 	TSpeedButton *ThemeBtn;
+	TSpeedButton *SettingsBtn;
 	TLabel *LabelBasesList;
 	TLabel *LabelTake;
 	TLabel *LabelSubtract;
 	void __fastcall ThemeBtnClick(TObject *Sender);
+	void __fastcall SettingsBtnClick(TObject *Sender);
 	void __fastcall StringGrid1DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
           TGridDrawState State);
 	void __fastcall StringGrid4DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
@@ -455,11 +456,31 @@ private:	// User declarations
 	void UpdateDkimRecords();
 	void LoadDmarcOptions();
 	void SaveDmarcOptions();
+	void FitStatsGrid();
+	void FillCampaignSummaryNames();
+	void TelegramNotify(int index, int kind);
 public:		// User declarations
 	__fastcall TForm1(TComponent* Owner);
 	// Restyles what the VCL style does not paint (editors, tables, rich
 	// edits, theme button). Called at start and after the theme changes.
 	void ApplyTheme();
+	// Texts the code sets (table headers, counters, hints): at start and
+	// after the language changes.
+	void SetStatsLabels();
+	// After i18n::Set: code texts, the changelog, open tables.
+	void ApplyLanguage();
+	// What's new, in the current language, from the RCDATA resources.
+	void ShowChangeLog();
+	// true while any campaign is sending.
+	bool MailingRunning();
+	// Theme (theme::Kind) and language (i18n::Lang) from the settings window.
+	// Both refuse while a mailing runs; false then.
+	bool ChangeTheme(int kind);
+	bool ChangeLanguage(int lang);
+	// Every 10 s from DateTimer: Telegram start, progress and finish messages.
+	void TelegramTick(int index, bool running);
+	// Message text for campaign index: 0 started, 1 progress, 2 finished.
+	String TelegramText(int index, int kind);
 	int nowIndexCompany;
 	//TStringList *categories;
 	int countCategories;
