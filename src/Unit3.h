@@ -15,9 +15,9 @@ class TForm3 : public TForm
 __published:	// IDE-managed Components
 	TLabel *Label1;
 	TCheckListBox *CheckListBox1;
-	TSpeedButton *SpeedButton1;
-	TSpeedButton *SpeedButton2;
-	TSpeedButton *SpeedButton3;
+	TButton *SpeedButton1;
+	TButton *SpeedButton2;
+	TButton *SpeedButton3;
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall SpeedButton1Click(TObject *Sender);
 	void __fastcall SpeedButton2Click(TObject *Sender);

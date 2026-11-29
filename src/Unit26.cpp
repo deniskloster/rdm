@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit26.h"
+#include "Theme.h"
 #include "Unit1.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -153,4 +154,10 @@ void __fastcall TForm26::N1Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
+void __fastcall TForm26::StringGrid1DrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	theme::DrawGridCell(StringGrid1, ACol, ARow, Rect, State, false);
+}
+// ---------------------------------------------------------------------------

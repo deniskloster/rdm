@@ -25,6 +25,8 @@ __published:	// IDE-managed Components
           int X, int Y);
 	void __fastcall N1Click(TObject *Sender);
 
+	void __fastcall StringGrid1DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
+          TGridDrawState State);
 private:	// User declarations
 public:		// User declarations
 	__fastcall TForm26(TComponent* Owner);

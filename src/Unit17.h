@@ -18,7 +18,7 @@ __published:	// IDE-managed Components
 	TCheckListBox *CheckListBox1;
 	TCheckListBox *CheckListBox2;
 	TComboBox *ComboBox1;
-	TSpeedButton *SpeedButton1;
+	TButton *SpeedButton1;
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall ComboBox1Change(TObject *Sender);
 	void __fastcall SpeedButton1Click(TObject *Sender);

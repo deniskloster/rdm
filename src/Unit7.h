@@ -19,8 +19,8 @@ __published:	// IDE-managed Components
 	TEdit *Edit1;
 	TLabel *Label2;
 	TRichEdit *RichEdit1;
-	TSpeedButton *SpeedButton1;
-	TSpeedButton *SpeedButton2;
+	TButton *SpeedButton1;
+	TButton *SpeedButton2;
 	TCheckListBox *CheckListBox1;
 	TPanel *Panel1;
 	void __fastcall SpeedButton1Click(TObject *Sender);

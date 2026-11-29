@@ -14,7 +14,7 @@ class TForm2 : public TForm
 __published:	// IDE-managed Components
 	TLabel *Label1;
 	TEdit *Edit1;
-	TSpeedButton *SpeedButton1;
+	TButton *SpeedButton1;
 	void __fastcall SpeedButton1Click(TObject *Sender);
 private:	// User declarations
 public:		// User declarations

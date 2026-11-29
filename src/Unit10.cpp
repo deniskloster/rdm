@@ -26,6 +26,21 @@ void __fastcall TForm10::FormShow(TObject *Sender)
 	} catch (...) {
 		// LanguagesList not populated
 	}
+	// The old language list is no longer shipped: built-in texts.
+	static const char *defaults[] = {
+		"Укажите название макроса.",
+		"Выберите файл макроса.",
+		"Макрос пустой: добавьте строки.",
+		"Макрос с таким названием уже есть.",
+		"Укажите название макроса.",
+		"Выберите файл макроса.",
+		"Макрос пустой: добавьте строки.",
+		"Макроса с таким названием нет.",
+		"Количество строк"
+	};
+	for (int i = 0; i < 9; i++)
+		if (Form10Lang[i].IsEmpty())
+			Form10Lang[i] = defaults[i];
 
 
 	ListBox1->Clear();

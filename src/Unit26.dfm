@@ -2,17 +2,16 @@ object Form26: TForm26
   Left = 0
   Top = 0
   Caption = #1046#1091#1088#1085#1072#1083#1099
-  ClientHeight = 365
-  ClientWidth = 709
+  ClientHeight = 440
+  ClientWidth = 760
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
-  Font.Height = -11
-  Font.Name = 'Tahoma'
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
   Font.Style = []
   Menu = MainMenu1
-  OldCreateOrder = False
-  Position = poScreenCenter
+  Position = poMainFormCenter
   OnShow = FormShow
   PixelsPerInch = 96
   TextHeight = 13
@@ -24,6 +23,11 @@ object Form26: TForm26
     Align = alLeft
     ItemHeight = 13
     TabOrder = 0
+    AlignWithMargins = True
+    Margins.Left = 8
+    Margins.Top = 8
+    Margins.Right = 0
+    Margins.Bottom = 8
     OnClick = ListBox1Click
   end
   object StringGrid1: TStringGrid
@@ -33,10 +37,19 @@ object Form26: TForm26
     Height = 365
     Align = alClient
     ColCount = 7
-    DefaultRowHeight = 18
+    DefaultRowHeight = 24
     FixedCols = 0
     Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goColSizing, goRowSelect]
     TabOrder = 1
+    AlignWithMargins = True
+    Margins.Left = 8
+    Margins.Top = 8
+    Margins.Right = 8
+    Margins.Bottom = 8
+    DefaultDrawing = False
+    DrawingStyle = gdsClassic
+    GridLineWidth = 0
+    OnDrawCell = StringGrid1DrawCell
     OnMouseUp = StringGrid1MouseUp
   end
   object MainMenu1: TMainMenu

@@ -45,6 +45,7 @@
         <ProjectType>CppVCLApplication</ProjectType>
         <Icon_MainIcon>RDM.ico</Icon_MainIcon>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
+        <Custom_Styles>&quot;Carbon|VCLSTYLE|$(BDS)\Redist\styles\vcl\Carbon.vsf&quot;;&quot;Windows10|VCLSTYLE|$(BDS)\Redist\styles\vcl\Windows10.vsf&quot;</Custom_Styles>
         <_TCHARMapping>char</_TCHARMapping>
         <Multithreaded>true</Multithreaded>
         <DynamicRTL>false</DynamicRTL>
@@ -70,11 +71,11 @@
         <ILINK_TranslatedLibraryPath>$(BDSLIB)\$(PLATFORM)\release\$(LANGDIR);$(ILINK_TranslatedLibraryPath)</ILINK_TranslatedLibraryPath>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <VerInfo_MajorVer>3</VerInfo_MajorVer>
-        <VerInfo_MinorVer>2</VerInfo_MinorVer>
+        <VerInfo_MinorVer>3</VerInfo_MinorVer>
         <VerInfo_Release>0</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Locale>1049</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.2.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.2.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.3.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.3.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
         <PostBuildEvent><![CDATA[copy /Y "$(MSBuildProjectDirectory)\third_party\openssl\win64\*.dll" "$(MSBuildProjectDirectory)\$(Platform)\$(Config)" >nul]]></PostBuildEvent>
         <PostBuildEventExecuteWhen>Always</PostBuildEventExecuteWhen>
     </PropertyGroup>
@@ -259,6 +260,14 @@
         <CppCompile Include="src\Dkim.cpp">
             <DependentOn>src\Dkim.h</DependentOn>
             <BuildOrder>41</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\Theme.cpp">
+            <DependentOn>src\Theme.h</DependentOn>
+            <BuildOrder>44</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\UiShots.cpp">
+            <DependentOn>src\UiShots.h</DependentOn>
+            <BuildOrder>45</BuildOrder>
         </CppCompile>
         <DelphiCompile Include="third_party\synapse\blcksock.pas">
             <BuildOrder>28</BuildOrder>

@@ -15,12 +15,12 @@ class TForm23 : public TForm
 {
 __published:	// IDE-managed Components
 	TPanel *Panel1;
-	TSpeedButton *SpeedButton1;
-	TSpeedButton *SpeedButton2;
+	TButton *SpeedButton1;
+	TButton *SpeedButton2;
 	TLabel *Label1;
 	TLabel *Label2;
 	TLabel *Label3;
-	TSpeedButton *SpeedButton3;
+	TButton *SpeedButton3;
 	TLabel *Label4;
 	TEdit *Edit1;
 	TEdit *Edit2;
@@ -35,6 +35,8 @@ __published:	// IDE-managed Components
 	void __fastcall StringGrid1SelectCell(TObject *Sender, int ACol, int ARow, bool &CanSelect);
 	void __fastcall SpeedButton3Click(TObject *Sender);
 
+	void __fastcall StringGrid1DrawCell(TObject *Sender, int ACol, int ARow, TRect &Rect,
+          TGridDrawState State);
 private:	// User declarations
 public:		// User declarations
 	__fastcall TForm23(TComponent* Owner);

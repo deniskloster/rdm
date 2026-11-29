@@ -4,6 +4,7 @@
 #pragma hdrstop
 
 #include "Unit23.h"
+#include "Theme.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
@@ -188,4 +189,10 @@ void __fastcall TForm23::SpeedButton3Click(TObject *Sender)
     }
 }
 //---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
+void __fastcall TForm23::StringGrid1DrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	theme::DrawGridCell(StringGrid1, ACol, ARow, Rect, State, false);
+}
+// ---------------------------------------------------------------------------

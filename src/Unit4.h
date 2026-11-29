@@ -20,7 +20,7 @@ __published:	// IDE-managed Components
 	TEdit *Edit1;
 	TLabel *Label3;
 	TListBox *ListBox2;
-	TSpeedButton *SpeedButton1;
+	TButton *SpeedButton1;
 	void __fastcall FormShow(TObject *Sender);
 	void __fastcall RadioButton2Click(TObject *Sender);
 	void __fastcall RadioButton1Click(TObject *Sender);

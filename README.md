@@ -13,7 +13,7 @@ all its data next to the executable.
 
 > The user interface is in **Russian**.
 
-![Main window: campaign tree and message editor](assets/screenshots/main-window.png)
+![Main window, dark theme: campaign tree and header editor with line numbers and macros](assets/screenshots/main-window.png)
 
 ## Features
 
@@ -44,8 +44,12 @@ all its data next to the executable.
   "IP blocked", "Spam", "Timeout", "Try again later" and custom ones) sort
   failed addresses automatically.
 - **Daily statistics** per campaign, with date filtering.
+- **Dark and light theme.** A graphite dark theme and a light grey one; the
+  sun/moon button in the bottom bar switches them, and the choice is kept in
+  `Options.ini`. The message and header editors show line numbers and highlight
+  HTML and `{%MACROS%}`.
 
-![Settings: DKIM and DMARC](assets/screenshots/settings.png)
+![Settings, light theme: DKIM and DMARC](assets/screenshots/settings.png)
 
 ## Requirements
 

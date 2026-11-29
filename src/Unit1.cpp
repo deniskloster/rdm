@@ -36,6 +36,7 @@ USEFORM("Unit24.cpp", Form24);
 #include <iphlpapi.h>
 #include "Dkim.h"
 #include "BaseTools.h"
+#include "Theme.h"
 #include <vector>
 #include <functional>
 #include <unordered_set>
@@ -5241,6 +5242,30 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	LoadDmarcOptions();
 	RefreshDkimKeyList("");
 	UpdateDkimRecords();
+	// look: icon buttons, flat tables, editors in the current theme
+	theme::SetIcon(SpeedButton60, 0xE80F, 14);
+	SpeedButton60->Hint = "Кампания";
+	theme::SetIcon(SpeedButton1, 0xE9D2, 14);
+	theme::SetIcon(SpeedButton46, 0xE81C, 14);
+	SpeedButton46->Hint = "Список изменений";
+	theme::SetIcon(SpeedButton18, 0xE715, 12);
+	SpeedButton18->Hint = "Тестовые ящики";
+	theme::SetIcon(SpeedButton35, 0xE713, 12);
+	SpeedButton35->Hint = "Опции запуска";
+	SpeedButton35->ShowHint = true;
+	theme::SetIcon(SpeedButton43, 0xE70F, 10);
+	TSpeedButton *editIcons[] = {SpeedButton4, SpeedButton5, SpeedButton6};
+	for (int i = 0; i < 3; i++)
+		theme::SetIcon(editIcons[i], 0xE70F, 11);
+	SpeedButton43->Hint = "Изменить список кодировок";
+	SpeedButton43->ShowHint = true;
+	theme::PrepareGrid(StringGrid1, 22);
+	StringGrid1->FixedCols = 0;
+	theme::PrepareGrid(StringGrid2);
+	theme::PrepareGrid(StringGrid3);
+	theme::PrepareGrid(StringGrid4);
+	theme::PrepareGrid(DateBaseTable);
+	ApplyTheme();
 }
 // ---------------------------------------------------------------------------
 
@@ -8185,14 +8210,9 @@ void __fastcall TForm1::N10Click(TObject *Sender) {
 
 void __fastcall TForm1::StringGrid3DrawCell(TObject *Sender, int ACol, int ARow,
 	TRect &Rect, TGridDrawState State) {
-	if (StringGrid3->Cells[0][ARow].Pos("Категория:") > 0) {
-		StringGrid3->Canvas->Brush->Color = cl3DLight;
-		// Здесь устанавливаем цвет ячейки
-		StringGrid3->Canvas->FillRect(Rect); // Заливаем ячейку
-		StringGrid3->Canvas->TextOutA(Rect.left + 1, Rect.Top + 1,
-			StringGrid3->Cells[ACol][ARow]);
-		// Поверх залитой ячейки пишим текст в этой ячейке
-	}
+	bool category = StringGrid3->Cells[0][ARow].Pos("Категория:") > 0;
+	theme::DrawGridCell(StringGrid3, ACol, ARow, Rect, State, ACol > 0,
+		category, category);
 }
 // ---------------------------------------------------------------------------
 
@@ -8207,7 +8227,7 @@ void __fastcall TForm1::SpeedButton84Click(TObject *Sender) {
 		return basetools::CountRemaining(base, sent, &p);
 	});
 	if (r.ok) {
-		Label80->Caption = IntToStr(r.lines);
+		Label80->Caption = Thousands(r.lines);
 		Label42->Caption = "Осталось " + Thousands(r.lines) + ", уже отправлено " +
 			Thousands(r.removed);
 	}
@@ -8482,3 +8502,139 @@ void __fastcall TForm1::Edit4KeyPress(TObject *Sender, System::WideChar &Key)
 }
 //---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Look: dark and light theme (Theme.*)
+// ---------------------------------------------------------------------------
+
+static bool IsWholeNumber(const String &s) {
+	if (s.IsEmpty() || s.Length() > 18)
+		return false;
+	for (int i = 1; i <= s.Length(); i++)
+		if (s[i] < L'0' || s[i] > L'9')
+			return false;
+	return true;
+}
+
+// Stretches the columns of a grid over its width; the first column gets
+// what is left after the others take their share.
+static void FitColumns(TStringGrid *grid, const double *shares) {
+	int width = grid->ClientWidth;
+	if (width <= 0)
+		return;
+	int used = 0;
+	for (int i = 1; i < grid->ColCount; i++) {
+		int w = (int)(width * shares[i]);
+		if (grid->ColWidths[i] != w)
+			grid->ColWidths[i] = w;
+		used += w;
+	}
+	int first = width - used - 1;
+	if (first > 40 && grid->ColWidths[0] != first)
+		grid->ColWidths[0] = first;
+}
+
+void TForm1::ApplyTheme() {
+	TNotifyEvent change1 = SynEdit1->OnChange;
+	TNotifyEvent change2 = SynEdit2->OnChange;
+	SynEdit1->OnChange = NULL; // their OnChange saves the template file
+	SynEdit2->OnChange = NULL;
+	try {
+		theme::StyleHighlighters(SynHTMLSyn1, SynGeneralSyn1, SynMultiSyn1);
+		theme::StyleEditor(SynEdit1);
+		theme::StyleEditor(SynEdit2);
+	}
+	__finally {
+		SynEdit1->OnChange = change1;
+		SynEdit2->OnChange = change2;
+	}
+	theme::RestyleAllRichEdits();
+	theme::FillTreeIcons(ImageList1);
+	TreeView1->Invalidate();
+	bool dark = theme::Current() == theme::Dark;
+	theme::SetIcon(ThemeBtn, dark ? 0xE706 : 0xE708, 12);
+	ThemeBtn->Hint = dark ? "Светлая тема" : "Тёмная тема";
+	StringGrid1->Invalidate();
+	StringGrid2->Invalidate();
+	StringGrid3->Invalidate();
+	StringGrid4->Invalidate();
+	DateBaseTable->Invalidate();
+}
+// ---------------------------------------------------------------------------
+
+void __fastcall TForm1::ThemeBtnClick(TObject *Sender) {
+	for (int i = 0; i < 200; i++) {
+		if (StatCompany[i].StartCompany) {
+			MessageDlg("Тему можно сменить, когда рассылка остановлена.",
+				mtInformation, TMsgDlgButtons() << mbOK, 0);
+			return;
+		}
+	}
+	theme::Kind next = theme::Current() == theme::Dark ? theme::Light :
+		theme::Dark;
+	Screen->Cursor = crHourGlass;
+	try {
+		if (theme::Apply(next))
+			ApplyTheme();
+	}
+	__finally {
+		Screen->Cursor = crDefault;
+	}
+}
+// ---------------------------------------------------------------------------
+
+// Counters under the campaign tree: label on the left, value on the right.
+void __fastcall TForm1::StringGrid1DrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	const theme::Palette &p = theme::Colors();
+	TCanvas *c = StringGrid1->Canvas;
+	c->Brush->Style = bsSolid;
+	c->Brush->Color = p.face;
+	c->FillRect(Rect);
+	String s = StringGrid1->Cells[ACol][ARow];
+	if (s.IsEmpty())
+		return;
+	c->Font->Assign(StringGrid1->Font);
+	c->Font->Color = ACol == 0 ? p.muted : p.text;
+	TRect r = Rect;
+	r.Left += ACol == 0 ? 12 : 4;
+	r.Right -= 12;
+	TTextFormat f = TTextFormat() << tfSingleLine << tfVerticalCenter <<
+		tfEndEllipsis << tfNoPrefix;
+	if (ACol == 1)
+		f << tfRight;
+	c->Brush->Style = bsClear;
+	c->TextRect(r, s, f);
+	c->Brush->Style = bsSolid;
+}
+// ---------------------------------------------------------------------------
+
+void __fastcall TForm1::StringGrid4DrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	static const double shares[] = {0, 0.26, 0.32};
+	if (ACol == 0 && ARow == 0)
+		FitColumns(StringGrid4, shares);
+	String cell = StringGrid4->Cells[ACol][ARow];
+	if (ARow > 0 && ACol == 1 && IsWholeNumber(cell))
+		cell = Thousands(StrToInt64(cell)); // 2000000 -> 2 000 000
+	theme::DrawGridCell(StringGrid4, ACol, ARow, Rect, State, ACol == 1,
+		false, false, &cell);
+}
+// ---------------------------------------------------------------------------
+
+void __fastcall TForm1::StringGrid2DrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	static const double shares[] = {0, 0.24};
+	if (ACol == 0 && ARow == 0 && StringGrid2->ColCount == 2)
+		FitColumns(StringGrid2, shares);
+	theme::DrawGridCell(StringGrid2, ACol, ARow, Rect, State, ACol > 0);
+}
+// ---------------------------------------------------------------------------
+
+void __fastcall TForm1::DateBaseTableDrawCell(TObject *Sender, int ACol,
+	int ARow, TRect &Rect, TGridDrawState State) {
+	static const double shares[] = {0, 0.15, 0.13, 0.15, 0.20, 0.17};
+	if (ACol == 0 && ARow == 0 && DateBaseTable->ColCount == 6)
+		FitColumns(DateBaseTable, shares);
+	theme::DrawGridCell(DateBaseTable, ACol, ARow, Rect, State, ACol > 0);
+}
+// ---------------------------------------------------------------------------

@@ -18,9 +18,9 @@ __published:	// IDE-managed Components
 	TLabel *Label1;
 	TPanel *Panel1;
 	TCheckListBox *CheckListBox1;
-	TSpeedButton *SpeedButton1;
-	TSpeedButton *SpeedButton2;
-	TSpeedButton *SpeedButton3;
+	TButton *SpeedButton1;
+	TButton *SpeedButton2;
+	TButton *SpeedButton3;
 	TLabel *Label2;
 	TEdit *Edit1;
 	void __fastcall FormShow(TObject *Sender);

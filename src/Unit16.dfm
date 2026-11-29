@@ -3,16 +3,15 @@ object Form16: TForm16
   Top = 0
   BorderStyle = bsDialog
   Caption = #1040#1074#1090#1086#1089#1090#1086#1087
-  ClientHeight = 303
-  ClientWidth = 214
+  ClientHeight = 400
+  ClientWidth = 340
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
-  Font.Height = -11
-  Font.Name = 'Tahoma'
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
   Font.Style = []
-  OldCreateOrder = False
-  Position = poScreenCenter
+  Position = poMainFormCenter
   OnShow = FormShow
   PixelsPerInch = 96
   TextHeight = 13
@@ -22,58 +21,56 @@ object Form16: TForm16
     Top = 10
     Width = 194
     Height = 13
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
-    Margins.Bottom = 10
+    Margins.Left = 12
+    Margins.Top = 12
+    Margins.Right = 12
+    Margins.Bottom = 4
     Align = alTop
-    Caption = #1042#1099#1073#1077#1088#1077#1090#1077' '#1092#1080#1083#1100#1090#1088
+    Caption = #1054#1090#1084#1077#1090#1100#1090#1077' '#1092#1080#1083#1100#1090#1088#1099
     ExplicitWidth = 91
   end
   object Panel1: TPanel
     Left = 0
     Top = 218
     Width = 214
-    Height = 85
+    Height = 104
     Align = alBottom
     BevelOuter = bvNone
     TabOrder = 0
-    object SpeedButton1: TSpeedButton
-      Left = 119
-      Top = 50
-      Width = 82
-      Height = 22
+    object SpeedButton1: TButton
+      Left = 218
+      Top = 63
+      Width = 110
+      Height = 26
       Caption = #1055#1088#1080#1084#1077#1085#1080#1090#1100
       OnClick = SpeedButton1Click
     end
-    object SpeedButton2: TSpeedButton
-      Left = 10
-      Top = 3
-      Width = 103
-      Height = 22
+    object SpeedButton2: TButton
+      Left = 12
+      Top = 8
+      Width = 100
+      Height = 26
       Caption = #1042#1099#1076#1077#1083#1080#1090#1100' '#1074#1089#1077
       OnClick = SpeedButton2Click
     end
-    object SpeedButton3: TSpeedButton
-      Left = 119
-      Top = 3
-      Width = 82
-      Height = 22
+    object SpeedButton3: TButton
+      Left = 118
+      Top = 8
+      Width = 90
+      Height = 26
       Caption = #1057#1085#1103#1090#1100' '#1074#1089#1077
       OnClick = SpeedButton3Click
     end
     object Label2: TLabel
-      Left = 10
-      Top = 31
-      Width = 159
-      Height = 13
-      Caption = #1050#1086#1083#1080#1095#1077#1089#1090#1074#1086' '#1087#1080#1089#1077#1084' '#1079#1072' 10 '#1089#1077#1082#1091#1085#1076
+      Left = 12
+      Top = 44
+      Caption = #1055#1080#1089#1077#1084' '#1079#1072' 10 '#1089#1077#1082#1091#1085#1076
     end
     object Edit1: TEdit
-      Left = 10
-      Top = 50
-      Width = 95
-      Height = 21
+      Left = 12
+      Top = 64
+      Width = 90
+      Height = 23
       TabOrder = 0
       Text = '50'
     end
@@ -84,10 +81,10 @@ object Form16: TForm16
     Top = 33
     Width = 194
     Height = 175
-    Margins.Left = 10
+    Margins.Left = 12
     Margins.Top = 0
-    Margins.Right = 10
-    Margins.Bottom = 10
+    Margins.Right = 12
+    Margins.Bottom = 0
     Align = alClient
     ItemHeight = 13
     TabOrder = 1

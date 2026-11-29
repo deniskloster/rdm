@@ -20,7 +20,7 @@ void __fastcall TForm14::FormShow(TObject *Sender)
 	CheckListBox1->Clear();
 	if (FileExists(Form14->PathBase) == true) {
 		CheckListBox1->Items = Form14->FiltersList;
-		Label1->Caption = "Выберете фильтры";
+		Label1->Caption = "Выберите фильтры";
 	}
 	else {
 		Label1->Caption = "Не найден файл базы";

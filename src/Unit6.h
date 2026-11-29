@@ -17,9 +17,9 @@ class TForm6 : public TForm
 {
 __published:	// IDE-managed Components
 	TPanel *Panel1;
-	TSpeedButton *SpeedButton1;
-	TSpeedButton *SpeedButton2;
-	TSpeedButton *SpeedButton3;
+	TButton *SpeedButton1;
+	TButton *SpeedButton2;
+	TButton *SpeedButton3;
 	TCheckBox *CheckBox1;
 	TLabel *Label1;
 	TLabel *Label2;

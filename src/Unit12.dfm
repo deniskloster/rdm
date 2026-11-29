@@ -3,13 +3,13 @@ object Form12: TForm12
   Top = 0
   BorderStyle = bsDialog
   Caption = #1054#1087#1094#1080#1080' '#1079#1072#1087#1091#1089#1082#1072' '#1088#1072#1089#1089#1099#1083#1082#1080
-  ClientHeight = 235
-  ClientWidth = 244
+  ClientHeight = 300
+  ClientWidth = 360
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
-  Font.Height = -11
-  Font.Name = 'Tahoma'
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
   Font.Style = []
   Icon.Data = {
     0000010001002020000001002000A81000001600000028000000200000004000
@@ -146,8 +146,7 @@ object Form12: TForm12
     001FF000001FF007C03FF01FF01FF01C700FC03018038030180380701C038070
     1C038030180380383807E01EF01FF01FF01FF807C01FF000001FF000001FF000
     001FF000001FF800003FFC700E7FFFF01FFFFFF81FFFFFF83FFFFFFFFFFF}
-  OldCreateOrder = False
-  Position = poScreenCenter
+  Position = poMainFormCenter
   OnShow = FormShow
   PixelsPerInch = 96
   TextHeight = 13
@@ -157,9 +156,9 @@ object Form12: TForm12
     Top = 10
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Caption = #1055#1077#1088#1077#1084#1077#1096#1080#1074#1072#1090#1100' '#1072#1082#1082#1072#1091#1085#1090#1099
@@ -172,9 +171,9 @@ object Form12: TForm12
     Top = 37
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Caption = #1055#1077#1088#1077#1084#1077#1096#1080#1074#1072#1090#1100' '#1087#1088#1086#1082#1089#1080
@@ -187,12 +186,12 @@ object Form12: TForm12
     Top = 64
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
-    Caption = #1043#1077#1085#1077#1088#1080#1088#1086#1074#1072#1090#1100' '#1089#1090#1072#1090#1080#1095#1085#1099#1081' HELO name'
+    Caption = #1055#1086#1089#1090#1086#1103#1085#1085#1086#1077' HELO-'#1080#1084#1103
     TabOrder = 2
     OnClick = CheckBox3Click
   end
@@ -202,9 +201,9 @@ object Form12: TForm12
     Top = 122
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Caption = #1059#1076#1072#1083#1103#1090#1100' '#1080#1079' '#1092#1072#1081#1083#1072' '#1085#1077#1088#1072#1073#1086#1095#1080#1077' '#1072#1082#1082#1072#1091#1085#1090#1099
@@ -217,9 +216,9 @@ object Form12: TForm12
     Top = 149
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Caption = #1044#1077#1083#1072#1090#1100' '#1085#1086#1074#1091#1102' '#1074#1099#1073#1086#1088#1082#1091' '#1080#1079' '#1073#1072#1079#1099
@@ -232,9 +231,9 @@ object Form12: TForm12
     Top = 176
     Width = 224
     Height = 21
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Style = csDropDownList
@@ -247,9 +246,9 @@ object Form12: TForm12
     Top = 207
     Width = 224
     Height = 17
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     Caption = #1054#1095#1080#1097#1072#1090#1100' '#1078#1091#1088#1085#1072#1083
@@ -262,9 +261,9 @@ object Form12: TForm12
     Top = 91
     Width = 224
     Height = 21
-    Margins.Left = 10
-    Margins.Top = 10
-    Margins.Right = 10
+    Margins.Left = 12
+    Margins.Top = 8
+    Margins.Right = 12
     Margins.Bottom = 0
     Align = alTop
     TabOrder = 7

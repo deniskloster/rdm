@@ -8,6 +8,8 @@
 //---------------------------------------------------------------------------
 #include <Vcl.Styles.hpp>
 #include <Vcl.Themes.hpp>
+#include "src\Theme.h"
+#include "src\UiShots.h"
 USEFORM("src\\Unit22.cpp", Form22);
 USEFORM("src\\Unit24.cpp", Form24);
 USEFORM("src\\Unit23.cpp", Form23);
@@ -46,6 +48,8 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 	{
 		Application->Initialize();
 		Application->MainFormOnTaskBar = true;
+		// Dark or light VCL style from Options.ini, before any form exists.
+		theme::Init();
 		// Form1 is created first, so it becomes the main form. Its constructor
 		// does not touch other forms; the dialogs are created right after it.
 		Application->CreateForm(__classid(TForm1), &Form1);
@@ -70,6 +74,8 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 		Application->CreateForm(__classid(TForm23), &Form23);
 		Application->CreateForm(__classid(TForm24), &Form24);
 		Application->CreateForm(__classid(TForm26), &Form26);
+		if (UiShotsRequested())
+			StartUiShots();
 		Application->Run();
 	}
 	catch (Exception &exception)
