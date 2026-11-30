@@ -47,6 +47,9 @@ int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int)
 		GetProcAddress(GetModuleHandle(TEXT("kernel32.dll")), "SetDefaultDllDirectories");
 	if (setDefaultDllDirectories)
 		setDefaultDllDirectories(0x00001000 /* LOAD_LIBRARY_SEARCH_DEFAULT_DIRS */);
+	// 1.0.9: the sending threads are made by CreateThread, not TThread: tell
+	// the memory manager there are threads, or it may run without locks.
+	IsMultiThread = true;
 
 	try
 	{

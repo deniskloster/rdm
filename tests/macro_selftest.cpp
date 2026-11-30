@@ -8,6 +8,7 @@
 // Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
 // ---------------------------------------------------------------------------
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 #include <regex>
 #include <set>
@@ -563,6 +564,73 @@ static void TestUserMacros() {
 		"UserSamples: no lines");
 }
 
+// 1.0.9: highlighting. KnownMacro mirrors the DecodingMacros dispatch.
+static bool HasSpan(const std::vector<Span> &v, int start, int end, SpanKind kind) {
+	for (size_t i = 0; i < v.size(); i++)
+		if (v[i].start == start && v[i].end == end && v[i].kind == kind)
+			return true;
+	return false;
+}
+
+static void TestHighlight() {
+	std::vector<std::wstring> users = V({L"MACROSNAME", L"COLORS"});
+	std::vector<Completion> list = Completions();
+	bool all = true;
+	for (size_t i = 0; i < list.size(); i++) {
+		const std::wstring &c = list[i].code;
+		std::wstring inner = c.size() > 4 ? c.substr(2, c.size() - 4) : L"";
+		if (!KnownMacro(inner, users)) {
+			all = false;
+			std::printf("  unknown completion: %s\n", list[i].name.c_str());
+		}
+	}
+	Expect(all, "KnownMacro: every Ctrl+Space code is known");
+	for (const char *n : {"BOUNDARY2", "BOUNDARY9", "TAG_CLOSE", "STR_CLOSE",
+		"URL_CLOSE", "BASE64_CLOSE", "RESYM_CLOSE", "RECIPIENT_NAME",
+		"RECIPIENT_NAME(friend)", "DATE", "DATE(dd.mm.yyyy;0)", "MESSAGE_ID",
+		"RND_BOUNDARY(outlook)", "GET(https://e.test/)", "OR{a|b}",
+		"USER_COLORS(1;1)", "HEX(65)"}) {
+		std::wstring w(n, n + std::strlen(n));
+		Expect(KnownMacro(w, users), std::string("KnownMacro: ") + n);
+	}
+	for (const char *n : {"", "EMAL", "email", "USER_NOPE(1;1)", "MESSAGES",
+		"TAG", "OR(a|b)", " EMAIL"}) {
+		std::wstring w(n, n + std::strlen(n));
+		Expect(!KnownMacro(w, users), std::string("KnownMacro: not ") + n);
+	}
+
+	std::vector<Span> v = ScanLine(L"Hi {%EMAIL%}!", users);
+	Expect(v.size() == 1 && HasSpan(v, 3, 12, SpanMacro), "ScanLine: one macro");
+	v = ScanLine(L"{%OR{a|{%EMAIL%}}%} x", users);
+	Expect(v.size() == 2 && v[0].start == 0 && v[0].end == 19 &&
+		v[0].kind == SpanMacro && v[1].start == 7 && v[1].end == 16 &&
+		v[1].kind == SpanMacro, "ScanLine: nested, outer first");
+	v = ScanLine(L"{%OR{a|{%EMAL%}}%}", users);
+	Expect(v.size() == 2 && HasSpan(v, 0, 18, SpanMacro) &&
+		HasSpan(v, 7, 15, SpanUnknown), "ScanLine: a typo inside a known macro");
+	v = ScanLine(L"{%EMAL%}", users);
+	Expect(v.size() == 1 && HasSpan(v, 0, 8, SpanUnknown), "ScanLine: a typo");
+	Expect(ScanLine(L"a {%EMAIL", users).empty(), "ScanLine: open at the end - no mark");
+	Expect(ScanLine(L"x %} y", users).empty(), "ScanLine: a lone close - no mark");
+	Expect(ScanLine(L"{%}", users).empty(), "ScanLine: {%} is not a macro");
+	v = ScanLine(L"{%A%}{%EMAIL%}", users);
+	Expect(v.size() == 2 && HasSpan(v, 0, 5, SpanUnknown) &&
+		HasSpan(v, 5, 14, SpanMacro), "ScanLine: two macros side by side");
+	v = ScanLine(L"{%USER_NOPE(1;1)%} {%USER_COLORS(1;1)%}", users);
+	Expect(v.size() == 2 && v[0].kind == SpanUnknown && v[1].kind == SpanMacro,
+		"ScanLine: user macro without a file is unknown");
+
+	int s = -1, e = -1;
+	Expect(MacroAt(L"Hi {%EMAIL%}!", 5, s, e) && s == 3 && e == 12, "MacroAt: inside");
+	Expect(MacroAt(L"Hi {%EMAIL%}!", 3, s, e) && s == 3, "MacroAt: on the first brace");
+	Expect(MacroAt(L"Hi {%EMAIL%}!", 11, s, e) && e == 12, "MacroAt: on the last brace");
+	Expect(!MacroAt(L"Hi {%EMAIL%}!", 12, s, e), "MacroAt: after the macro");
+	Expect(!MacroAt(L"Hi {%EMAIL%}!", 1, s, e), "MacroAt: before the macro");
+	Expect(MacroAt(L"{%OR{a|{%EMAIL%}}%}", 9, s, e) && s == 0 && e == 19,
+		"MacroAt: the outermost macro");
+	Expect(!MacroAt(L"a {%EMAIL", 4, s, e), "MacroAt: open macro is not one");
+}
+
 int main() {
 	TestMessageId();
 	TestBoundary();
@@ -575,6 +643,7 @@ int main() {
 	TestCatalogParse();
 	TestCatalogCompletions();
 	TestUserMacros();
+	TestHighlight();
 	std::printf("%s (%d failed)\n", failures ? "SOME FAILED" : "ALL PASS", failures);
 	return failures ? 1 : 0;
 }

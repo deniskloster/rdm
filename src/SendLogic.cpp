@@ -4,6 +4,7 @@
 // Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
 // ---------------------------------------------------------------------------
 #include "SendLogic.h"
+#include <cstdlib>
 
 namespace sendlogic {
 
@@ -228,6 +229,53 @@ std::vector<Issue> CheckCampaign(const CampaignInput &in, CheckKind kind) {
 	if (in.messagesChecked > 9)
 		out.push_back(IssMessages);
 	return out;
+}
+
+// ---- 1.0.9 ----
+bool ProxyLineValid(const std::string &line) {
+	size_t a = line.find_first_not_of(" \t");
+	if (a == std::string::npos)
+		return false;
+	size_t b = line.find_last_not_of(" \t\r");
+	std::string s = line.substr(a, b - a + 1);
+	size_t colon = s.find(':');
+	if (colon == std::string::npos || colon == 0)
+		return false;
+	std::string host = s.substr(0, colon);
+	if (host.find_first_of(" \t<>\"") != std::string::npos)
+		return false;
+	size_t end = s.find(':', colon + 1);
+	std::string port = s.substr(colon + 1, end == std::string::npos ?
+		std::string::npos : end - colon - 1);
+	if (port.empty() || port.size() > 5 ||
+		port.find_first_not_of("0123456789") != std::string::npos)
+		return false;
+	long p = std::atol(port.c_str());
+	return p >= 1 && p <= 65535;
+}
+
+int ReplyCode(const std::string &reply) {
+	size_t i = reply.find_first_not_of(" \t");
+	if (i == std::string::npos || i + 3 > reply.size())
+		return 0;
+	for (size_t k = i; k < i + 3; k++)
+		if (reply[k] < '0' || reply[k] > '9')
+			return 0;
+	return (reply[i] - '0') * 100 + (reply[i + 1] - '0') * 10 + (reply[i + 2] - '0');
+}
+
+bool IsTemporary(bool network, bool dataSent, int rcptCode,
+	const std::string &reply) {
+	if (rcptCode >= 400 && rcptCode < 500)
+		return true;
+	if (rcptCode >= 500)
+		return false;
+	int code = ReplyCode(reply);
+	if (code >= 400 && code < 500)
+		return true;
+	if (code >= 500)
+		return false;
+	return network && !dataSent;
 }
 
 } // namespace sendlogic

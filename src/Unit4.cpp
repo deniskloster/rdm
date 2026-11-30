@@ -70,6 +70,8 @@ void __fastcall TForm4::RadioButton1Click(TObject *Sender)
 
 void __fastcall TForm4::SpeedButton1Click(TObject *Sender)
 {
+	if (TreeLocked()) // 1.0.9: not while a mailing runs
+		return;
 	if (ListBox1->ItemIndex < 0)
 		ShowMessage(tr("Не выбрано ни одной категории"));
 	else {

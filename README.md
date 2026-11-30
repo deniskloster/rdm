@@ -36,6 +36,11 @@ Telegram notifications go online) and stores all its data next to the executable
   live samples made by the same code that sends, and Insert/Replace into the
   letter or the header (paired macros wrap the selection). It also holds the
   campaign boundary format and encodings, and the campaign's own macros.
+- **Right-click macro menu** in the letter and header editors: every macro by
+  group and the campaign's own macros go in at the caret; the macro under the
+  caret opens in the Macros window to be edited. Whole macros are highlighted
+  (nested ones too); an unknown name or an own macro without a file is red with
+  a wavy line, because it would not work.
 - **Delivery.** Direct-to-MX delivery (DNS MX lookup by preference; one
   letter carries recipients of one domain; null MX and unknown domains are
   reported without connecting) or SMTP with `AUTH LOGIN` / `AUTH PLAIN`,
@@ -43,7 +48,10 @@ Telegram notifications go online) and stores all its data next to the executable
   server cannot encrypt, the message goes without encryption (like Postfix with
   `smtp_tls_security_level = may`) and the log says why. The campaign timeout
   also limits connecting; a dead server gets 5 attempts per letter. "Pause
-  after N letters for M minutes" stops all threads of the campaign.
+  after N letters for M minutes" stops all threads of the campaign. When
+  proxies are set, a letter never goes directly; a mailing with no working
+  proxy does not start. Temporary refusals (4xx, a break before the text, a DNS
+  failure) are tried again on Resume.
 - **SMTP dialog per campaign** (campaign settings → SMTP dialog): the commands
   RDM sends, as a JSON list of steps (`send`, `expect`, `starttls`, `auth`,
   `data`, `sleep`). Presets "Postfix" and "Exim" follow what a stock Postfix
@@ -79,6 +87,11 @@ Telegram notifications go online) and stores all its data next to the executable
   queue, threads, speed and time left. Bounce filters ("Invalid user",
   "IP blocked", "Spam", "Timeout", "Try again later" and custom ones) sort
   failed addresses automatically.
+- **Send log** per campaign: a table of every sent address, refusal (with its
+  filter), connection error, start, stop and end of a run, with filters (all,
+  sent, errors, warnings, messages; by bounce filter; text search over address,
+  domain, proxy and reply), "follow new lines" and copying. Each run is also
+  written to `Categories/<campaign>/Logs/<date time>.tsv` (UTF-8).
 - **Daily statistics** per campaign, with date filtering.
 - **Dark and light theme.** A graphite dark theme and a light grey one; the
   sun/moon button in the bottom bar switches them, and the choice is kept in
@@ -174,7 +187,7 @@ the libraries there. To install RDM, copy these three files to any folder.
 ### SMTP dialog
 
 1. Campaign settings → **SMTP dialog**. A new campaign uses "Postfix"; a
-   campaign from before 3.7 gets "RDM (as before)", which sends what RDM sent
+   campaign from before 1.0.7 gets "RDM (as before)", which sends what RDM sent
    until now. **Load preset** replaces the text with a preset and saves it.
 2. Each line is one step:
    `{"action": "send", "raw": "MAIL FROM:<{{FROM}}> SIZE={{SIZE}}"}` sends a
@@ -220,10 +233,13 @@ Keys are shared by all campaigns: one key per domain, stored as
 [dkimpy](https://pypi.org/project/dkimpy/). The same script builds
 `tls_selftest.exe`, `smtp_selftest.exe` (SMTP dialog, pause gate,
 recipient batches, checks before a start, live MX lookups) and
-`macro_selftest.exe` (macro generators and the catalog of the Macros window).
-`smtp_selftest.cpp` and `macro_selftest.cpp` also build on macOS/Linux with
-`clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`
-and `clang++ -std=c++17 -Isrc tests/macro_selftest.cpp src/MacroGen.cpp src/MacroCatalog.cpp`.
+`macro_selftest.exe` (macro generators and the catalog of the Macros window)
+and `log_selftest.exe` (the send log: ring, filters, .tsv files).
+`smtp_selftest.cpp`, `macro_selftest.cpp` and `log_selftest.cpp` also build on
+macOS/Linux with
+`clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`,
+`clang++ -std=c++17 -Isrc tests/macro_selftest.cpp src/MacroGen.cpp src/MacroCatalog.cpp`
+and `clang++ -std=c++17 -Isrc tests/log_selftest.cpp src/SendLog.cpp`.
 
 ## Translation
 
@@ -249,8 +265,9 @@ src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main w
                    TlsSocket.* (Synapse TLS plugin), TlsStore.* (profile files), SmtpTls.* (STARTTLS, sending one letter), TlsPage.* (TLS tab),
                    SmtpDialog.* (SMTP dialog: format, checks, presets, run), SmtpDialogStore.* / SmtpDialogPage.* (campaign file and tab),
                    SendLogic.* (pause gate, recipient batches, checks before a start), MxLookup.* (MX records),
-                   MacroGen.* (Message-ID, boundary, UUID, DATE), MacroCatalog.* (macros of the Macros window)
-tests/             DKIM, TLS, SMTP and macro self-tests, dkimpy verifier, i18n_check.py (translation check),
+                   MacroGen.* (Message-ID, boundary, UUID, DATE), MacroCatalog.* (macros of the Macros window),
+                   MacroEdit.* (right-click macro menu, highlight), SendLog.* (structured send log), LogPage.* (Log tab)
+tests/             DKIM, TLS, SMTP, macro and send log self-tests, dkimpy verifier, i18n_check.py (translation check),
                    tls_vectors/ (ClientHello captures of stock Postfix)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots

@@ -121,6 +121,7 @@ object Form1: TForm1
       ShowLines = False
       OnClick = TreeView1Click
       OnEdited = TreeView1Edited
+      OnEditing = TreeView1Editing
     end
   end
   object Panel3: TPanel
@@ -1344,23 +1345,6 @@ object Form1: TForm1
                 Caption = #1057#1086#1093#1088#1072#1085#1080#1090#1100
                 OnClick = SpeedButton30Click
               end
-              object SpeedButton66: TButton
-                Left = 196
-                Top = 24
-                Width = 86
-                Height = 26
-                Caption = #1054#1073#1085#1086#1074#1080#1090#1100
-                OnClick = SpeedButton66Click
-              end
-              object CheckBox24: TCheckBox
-                Left = 12
-                Top = 62
-                Width = 160
-                Height = 17
-                Caption = #1040#1074#1090#1086#1086#1073#1085#1086#1074#1083#1077#1085#1080#1077
-                TabOrder = 0
-                OnClick = CheckBox24Click
-              end
             end
             object GroupBox25: TGroupBox
               Left = 398
@@ -1412,21 +1396,6 @@ object Form1: TForm1
                 OnClick = SpeedButton42Click
               end
             end
-          end
-          object Memo1: TMemo
-            AlignWithMargins = True
-            Left = 11
-            Top = 235
-            Width = 684
-            Height = 211
-            Margins.Left = 10
-            Margins.Top = 10
-            Margins.Right = 10
-            Margins.Bottom = 10
-            Align = alClient
-            ReadOnly = True
-            ScrollBars = ssVertical
-            TabOrder = 1
           end
         end
       end

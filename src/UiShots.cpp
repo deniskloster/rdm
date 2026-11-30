@@ -40,6 +40,13 @@
 #include "TlsStore.h"
 #include "SmtpDialogStore.h"
 #include "SmtpDialogPage.h"
+#include "MacroEdit.h"
+#include "LogPage.h"
+#include "SendLog.h"
+
+extern String GeneratedNameLogs[200]; // Unit1.cpp: the run of each campaign
+#include "MacroCatalog.h"
+#include "SynEditTypes.hpp"
 #include "SmtpDialog.h"
 #include "SendLogic.h"
 #include "Unit6.h"
@@ -730,6 +737,14 @@ private:
 		Form1->ComboBox22->ItemIndex = 0;
 		Form1->CheckBox14->Checked = false;
 		// dialog=<preset> mx=<host> automx helo=<name> (3.7 send tests)
+		// 1.0.9: proxies=none - proxies asked for, but the list has no proxy
+		for (size_t a = 2; a < args.size(); a++)
+			if (SameText(args[a], "proxies=none")) {
+				Form1->CheckBox14->Checked = true;
+				Form1->CheckBox25->Checked = false;
+				Form1->RichEdit4->Text = "\r\n  \r\nnot a proxy\r\n";
+				Log("send proxies asked for, none in the list");
+			}
 		for (size_t a = 2; a < args.size(); a++) {
 			String arg = args[a];
 			if (arg.Pos("dialog=") == 1) {
@@ -795,6 +810,19 @@ private:
 			}
 	}
 
+	// 1.0.9: the log of a campaign, one line per record from `from`.
+	void DumpLog(const String &tag, int i, unsigned long long from) {
+		sendlog::Store &s = CampaignLog(i);
+		sendlog::Record r;
+		for (unsigned long long q = std::max(from, s.First()); q < s.Next(); q++)
+			if (s.Get(q, r))
+				Log(tag + " " + String(sendlog::KindName(r.kind)) + " t" +
+					IntToStr(r.thread) + " to=" + String(r.recipient.c_str()) +
+					" server=" + String(r.server.c_str()) + " via=" +
+					String(r.via.c_str()) + " filter=" + String(r.bucket.c_str()) +
+					" | " + String(r.text.c_str()));
+	}
+
 	void SendTest(const std::vector<String> &args) {
 		if (args.size() < 2) {
 			Log("sendtest needs <account> <recipient>");
@@ -802,7 +830,7 @@ private:
 		}
 		PrepareSend(args);
 		int i = Form1->nowIndexCompany;
-		int before = Form1->Logs[i]->Count;
+		int before = (int)CampaignLog(i).Next();
 		int headers = 0;
 		for (int k = 0; k < Form1->CheckListBox2->Items->Count; k++)
 			headers += Form1->CheckListBox2->Checked[k] ? 1 : 0;
@@ -815,7 +843,7 @@ private:
 		DWORD quiet = GetTickCount(), start = GetTickCount();
 		while (GetTickCount() - start < 90000) {
 			Pump(250);
-			int n = Form1->Logs[i]->Count;
+			int n = (int)CampaignLog(i).Next();
 			if (n != last) {
 				last = n;
 				quiet = GetTickCount();
@@ -823,12 +851,9 @@ private:
 			else if (n != before && GetTickCount() - quiet > 6000)
 				break;
 		}
-		Log("sendtest test flag " + IntToStr((int)Form1->Test) + ", log lines " +
-			IntToStr(Form1->Logs[i]->Count));
-		for (int k = 0; k < Form1->Logs[i]->Count; k++)
-			Log("sendtest log: " + Form1->Logs[i]->Strings[k]);
-		for (int k = 0; k < Form1->Memo1->Lines->Count; k++)
-			Log("sendtest memo: " + Form1->Memo1->Lines->Strings[k]);
+		Log("sendtest test flag " + IntToStr((int)Form1->Test) + ", log records " +
+			IntToStr((int)CampaignLog(i).Next() - before));
+		DumpLog("sendtest log:", i, (unsigned long long)before);
 		Log("sendtest done");
 	}
 
@@ -892,6 +917,18 @@ private:
 				break;
 			}
 		}
+		bool exitDuringRun = false; // 1.0.9: "exit" - close RDM mid-run
+		for (size_t a = 2; a < args.size(); a++)
+			exitDuringRun = exitDuringRun || SameText(args[a], "exit");
+		if (!finished && exitDuringRun) {
+			Log("sendstart exit: closing RDM during the run, threads " +
+				IntToStr(Form1->StatCompany[i].statThreadsCount));
+			DWORD closeAt = GetTickCount();
+			Form1->Close(); // ends the process when a thread outlives 15 s
+			Log("sendstart exit: Close returned after " +
+				IntToStr((int)(GetTickCount() - closeAt) / 1000) + " s");
+			return;
+		}
 		if (!finished) {
 			Log("sendstart timeout: campaign still running, pressing Stop");
 			Form1->SpeedButton11Click(NULL);
@@ -906,10 +943,12 @@ private:
 			IntToStr(Form1->StatCompany[i].statSendError) + " base=" +
 			IntToStr(Form1->StatCompany[i].statFullBaseCount) + " (" +
 			IntToStr((int)(GetTickCount() - start) / 1000) + " s)");
-		for (int k = 0; k < Form1->Logs[i]->Count; k++)
-			Log("sendstart log: " + Form1->Logs[i]->Strings[k]);
-		for (int k = 0; k < Form1->Memo1->Lines->Count; k++)
-			Log("sendstart memo: " + Form1->Memo1->Lines->Strings[k]);
+		DumpLog("sendstart log:", i, 1);
+		if (Form1->logPage) {
+			Form1->logPage->WriteFiles();
+			Log("sendstart run file " + RunLogPath(i) + " exists=" +
+				IntToStr((int)FileExists(RunLogPath(i))));
+		}
 		Log("sendstart done");
 	}
 
@@ -1730,6 +1769,89 @@ private:
 		Log("macrostest user: " + IntToStr(macroFails) + " failed so far");
 	}
 
+	// 1.0.9: the right-click menu of the editors and the highlight.
+	TMenuItem *MenuMacro(TMacroEdit *m, int tag, bool user = false) {
+		for (int i = 0; i < m->Menu->Items->Count; i++) {
+			TMenuItem *sub = m->Menu->Items->Items[i];
+			for (int k = 0; k < sub->Count; k++)
+				if (sub->Items[k]->Tag == tag && sub->Items[k]->OnClick &&
+					(sub->Items[k]->Caption.Pos("{%USER_") > 0) == user)
+					return sub->Items[k];
+		}
+		return NULL;
+	}
+
+	void MacroMenuTest() {
+		SelectFirstCampaign();
+		Pump(200);
+		Form1->ShowView(0);
+		Form1->PageControl2->ActivePageIndex = 0;
+		Pump(100);
+		Synedit::TSynEdit *ed = Form1->SynEdit1;
+		TMacroEdit *m = Form1->macroEdit;
+		MacroCheck("version 1.0.x from the exe", AppVersion().Pos("1.0.") == 1,
+			AppVersion());
+		MacroCheck("menu: the letter has a template", Form1->CheckListBox1->ItemIndex >= 0,
+			IntToStr(Form1->CheckListBox1->ItemIndex));
+		String saved = ed->Text;
+		ed->Text = "Hi {%EMAIL%}!\r\n{%OR{a|{%EMAL%}}%} {%USER_NOFILE(1;1)%}\r\nplain";
+		MacroCheck("highlight: a whole macro", m->LineMarks(ed, 1) == "M3-12",
+			m->LineMarks(ed, 1));
+		MacroCheck("highlight: nested, a typo inside, a user macro without a file",
+			m->LineMarks(ed, 2) == "M0-18 U19-39 U7-15", m->LineMarks(ed, 2));
+		MacroCheck("highlight: no macro, no mark", m->LineMarks(ed, 3) == "",
+			m->LineMarks(ed, 3));
+
+		ed->Text = "abc def";
+		ed->CaretXY = Synedittypes::BufferCoord(5, 1);
+		m->BuildFor(ed);
+		int groups = 0;
+		for (int i = 0; i < m->Menu->Items->Count; i++)
+			groups += m->Menu->Items->Items[i]->Count > 0 ? 1 : 0;
+		MacroCheck("menu: 7 groups and my macros", groups == 8, IntToStr(groups));
+		TMenuItem *message = MenuMacro(m, macrocat::Find("MESSAGE"));
+		MacroCheck("menu: header-only macros are grey in the letter",
+			message && !message->Enabled, message ? message->Caption : String());
+		TMenuItem *email = MenuMacro(m, macrocat::Find("EMAIL"));
+		if (email)
+			email->Click();
+		MacroCheck("menu: a macro goes in at the caret", ed->Text.Trim() ==
+			"abc {%EMAIL%}def", ed->Text);
+		ed->BlockBegin = Synedittypes::BufferCoord(1, 1);
+		ed->BlockEnd = Synedittypes::BufferCoord(4, 1);
+		m->BuildFor(ed);
+		TMenuItem *tag = MenuMacro(m, macrocat::Find("TAG"));
+		if (tag)
+			tag->Click();
+		MacroCheck("menu: a pair wraps the selection", ed->Text.Trim() ==
+			"{%TAG_OPEN%}abc{%TAG_CLOSE%} {%EMAIL%}def", ed->Text);
+		ed->Text = "x {%EMAIL%} y";
+		ed->CaretXY = Synedittypes::BufferCoord(6, 1);
+		m->BuildFor(ed);
+		TMenuItem *first = m->Menu->Items->Count ? m->Menu->Items->Items[0] :
+			(TMenuItem*)NULL;
+		MacroCheck("menu: the macro under the caret can be edited", first &&
+			first->Caption.Pos("{%EMAIL%}") > 0, first ? first->Caption : String());
+		if (first)
+			first->Click();
+		Pump(200);
+		MacroCheck("menu: edit opens the window to Replace", Form10 &&
+			Form10->Visible && Form10->ReplaceMode() && Form10->Code() == "{%EMAIL%}",
+			Form10 ? Form10->Code() : String());
+		if (Form10)
+			Form10->Hide();
+		Form1->PageControl2->ActivePageIndex = 1;
+		Pump(100);
+		m->BuildFor(Form1->SynEdit2);
+		message = MenuMacro(m, macrocat::Find("MESSAGE"));
+		MacroCheck("menu: MESSAGE can go into the header", message &&
+			message->Enabled == (Form1->CheckListBox2->ItemIndex >= 0), "");
+		Form1->PageControl2->ActivePageIndex = 0;
+		ed->Text = saved; // OnChange writes the template back
+		Pump(100);
+		Log("macrostest menu: " + IntToStr(macroFails) + " failed so far");
+	}
+
 	// Review #10 and #11: the place of the window when RDM closes with it
 	// open, the smallest size.
 	void MacrosPlaceTest() {
@@ -1782,6 +1904,132 @@ private:
 			MacrosGetChecksDone() == done + 1, IntToStr(MacrosGetChecksDone() - done));
 	}
 
+	// 1.0.9: /uishots <dir> logtest - the "Log" tab over the structured log:
+	// filters, search, new records under a filter, the run file, Form26 with
+	// an old ";" file and a .tsv, a picture of the tab.
+	int logFails;
+	void LogCheck(const String &what, bool ok, const String &got) {
+		if (!ok)
+			logFails++;
+		Log(String("logtest ") + (ok ? "PASS " : "FAIL ") + what + " [" + got + "]");
+	}
+
+	void LogTest() {
+		logFails = 0;
+		SelectFirstCampaign();
+		Pump(300);
+		int i = Form1->nowIndexCompany;
+		TLogPage *lp = Form1->logPage;
+		LogCheck("a campaign and the page", i >= 0 && lp, IntToStr(i));
+		if (i < 0 || !lp)
+			return;
+		Form1->ShowView(0);
+		for (int p = 0; p < Form1->PageControl2->PageCount; p++)
+			if (Form1->PageControl2->Pages[p]->Name == "TabSheet4")
+				Form1->PageControl2->ActivePageIndex = p;
+		LogCheck("the Log tab is on screen", Form1->PageControl2->ActivePage &&
+			Form1->PageControl2->ActivePage->Name == "TabSheet4", "");
+		Pump(200);
+		CampaignLog(i).Clear();
+		lp->SetKind(0);
+		lp->SetBucket("");
+		lp->SetSearch("");
+		LogEvent(i, sendlog::KInfo, 0, "", "", "", "", "", "RDM " + AppVersion() +
+			": start");
+		LogEvent(i, sendlog::KSent, 1, "news@rdm.test", "a@one.test",
+			"mx.one.test:25", "10.0.0.1:1080", "", "250 2.0.0 Ok");
+		LogEvent(i, sendlog::KSent, 2, "news@rdm.test", "b@two.test",
+			"mx.two.test:25", "10.0.0.2:1080", "", "250 Ok");
+		LogEvent(i, sendlog::KError, 1, "news@rdm.test", "c@one.test",
+			"mx.one.test:25", "10.0.0.1:1080", "Invalid user",
+			"550 5.1.1 User unknown");
+		LogEvent(i, sendlog::KError, 2, "news@rdm.test", "d@two.test",
+			"mx.two.test:25", "10.0.0.2:1080", "Others", "451 4.7.1 try later");
+		LogEvent(i, sendlog::KWarn, 0, "", "", "", "", "", "DKIM: no key");
+		lp->Tick();
+		LogCheck("all records shown", lp->Shown() == 6 && lp->Kept() == 6,
+			IntToStr(lp->Shown()) + "/" + IntToStr(lp->Kept()));
+		LogCheck("the list has the rows", lp->List->Items->Count == 6,
+			IntToStr(lp->List->Items->Count));
+		lp->SetKind(1);
+		LogCheck("only sent", lp->Shown() == 2, IntToStr(lp->Shown()));
+		lp->SetKind(2);
+		LogCheck("only errors", lp->Shown() == 2, IntToStr(lp->Shown()));
+		lp->SetKind(3);
+		LogCheck("only warnings", lp->Shown() == 1, IntToStr(lp->Shown()));
+		lp->SetKind(4);
+		LogCheck("only messages", lp->Shown() == 1, IntToStr(lp->Shown()));
+		lp->SetKind(0);
+		lp->SetSearch("ONE.test");
+		LogCheck("search, any case", lp->Shown() == 2, IntToStr(lp->Shown()));
+		lp->SetSearch("10.0.0.2");
+		LogCheck("search by proxy", lp->Shown() == 2, IntToStr(lp->Shown()));
+		lp->SetSearch("");
+		lp->SetBucket("Invalid user");
+		LogCheck("by error filter", lp->Shown() == 1, IntToStr(lp->Shown()));
+		lp->SetBucket("Others");
+		LogCheck("by the Others filter", lp->Shown() == 1, IntToStr(lp->Shown()));
+		lp->SetBucket("");
+		lp->SetKind(2);
+		LogEvent(i, sendlog::KSent, 3, "news@rdm.test", "e@one.test", "", "", "",
+			"");
+		LogEvent(i, sendlog::KError, 3, "news@rdm.test", "f@one.test", "", "",
+			"Others", "554 no");
+		lp->Tick();
+		LogCheck("new records under a filter", lp->Shown() == 3 && lp->Kept() == 8,
+			IntToStr(lp->Shown()) + "/" + IntToStr(lp->Kept()));
+		lp->SetKind(0);
+		Pump(200);
+		Capture(Form1, "logtab");
+
+		// the run file
+		String keep = GeneratedNameLogs[i];
+		GeneratedNameLogs[i] = "rdm-logtest";
+		String path = RunLogPath(i);
+		DeleteFile(path);
+		LogEvent(i, sendlog::KError, 4, "news@rdm.test", "g@x.test", "", "", "",
+			"550 a\ttab and ; semicolon");
+		lp->WriteFiles();
+		std::unique_ptr<TStringList> lines(new TStringList);
+		if (FileExists(path))
+			lines->LoadFromFile(path, TEncoding::UTF8);
+		LogCheck("the run file: header and the record", lines->Count == 2 &&
+			lines->Strings[0].Pos("#RDM-LOG") == 1, IntToStr(lines->Count));
+		Form26->nameCompany = Form1->companies[i];
+		String old = ExtractFileDir(path) + "\\rdm-logtest-old";
+		std::unique_ptr<TStringList> o(new TStringList);
+		o->Add("1/2;10:00:00;news@rdm.test;h@x.test;1.2.3.4:1080;550 no; really");
+		o->Add("1/2;10:00:01;news@rdm.test;k@x.test;1.2.3.4:1080;sent successfully");
+		o->SaveToFile(old);
+		Form26->Show();
+		Pump(200);
+		int tsv = Form26->ListBox1->Items->IndexOf(ExtractFileName(path));
+		int oldIx = Form26->ListBox1->Items->IndexOf(ExtractFileName(old));
+		Form26->ListBox1->ItemIndex = tsv;
+		Form26->ListBox1Click(NULL);
+		LogCheck("Form26 reads the .tsv", tsv >= 0 &&
+			Form26->StringGrid1->Cells[4][1] == "g@x.test" &&
+			Form26->StringGrid1->Cells[6][1].Pos("semicolon") > 0,
+			Form26->StringGrid1->Cells[6][1]);
+		Form26->ListBox1->ItemIndex = oldIx;
+		Form26->ListBox1Click(NULL);
+		LogCheck("Form26 reads an old file with ';' in the reply", oldIx >= 0 &&
+			Form26->StringGrid1->RowCount == 3 &&
+			Form26->StringGrid1->Cells[6][1].Pos("no; really") > 0 &&
+			Form26->StringGrid1->Cells[4][2] == "k@x.test",
+			Form26->StringGrid1->Cells[6][1] + " | " + Form26->StringGrid1->Cells[6][2]);
+		Capture(Form26, "logtest_form26");
+		Form26->Close();
+		DeleteFile(path);
+		DeleteFile(old);
+		GeneratedNameLogs[i] = keep;
+
+		lp->ClearCampaign();
+		LogCheck("Clear empties the list", lp->Shown() == 0 && lp->Kept() == 0,
+			IntToStr(lp->Shown()));
+		Log("logtest done: " + IntToStr(logFails) + " failed");
+	}
+
 	void MacrosTest() {
 		SelectFirstCampaign();
 		Pump(300);
@@ -1791,6 +2039,7 @@ private:
 		MacrosWindowTest();
 		MacrosSettingsTest();
 		MacrosUserTest();
+		MacroMenuTest();
 		MacrosPlaceTest();
 		MacrosLifetimeTest();
 		Log("macrostest done: " + IntToStr(macroFails) + " failed");
@@ -1865,6 +2114,10 @@ private:
 			}
 			if (SameText(arg, "macrostest")) {
 				MacrosTest();
+				return;
+			}
+			if (SameText(arg, "logtest")) {
+				LogTest();
 				return;
 			}
 			if (SameText(arg, "tlsstore")) {
@@ -1965,6 +2218,8 @@ bool UiShotsRequested() {
 }
 
 void StartUiShots() {
+	g_noExitQuestion = true; // 1.0.9
+	g_quietMessages = true;
 	g_dir = ExcludeTrailingPathDelimiter(ParamStr(2));
 	ForceDirectories(g_dir);
 	g_log.reset(new TStringList());

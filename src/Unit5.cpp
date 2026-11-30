@@ -73,6 +73,8 @@ void __fastcall TForm5::SpeedButton2Click(TObject *Sender) {
 
 // ---------------------------------------------------------------------------
 void __fastcall TForm5::SpeedButton3Click(TObject *Sender) {
+	if (TreeLocked()) // 1.0.9: not while a mailing runs
+		return;
 	TStringList *deleteList = new TStringList;
 	if (ListBox1->ItemIndex < 0)
 		ShowMessage(tr("Не выделено ни одной категории"));

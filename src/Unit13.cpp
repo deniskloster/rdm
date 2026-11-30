@@ -36,9 +36,9 @@ void __fastcall TForm13::SpeedButton1Click(TObject *Sender)
 			}
 			};
 		}
-		catch(Exception * ex) {
+		catch(Exception &ex) {
 			ShowMessage(tr("Не удалось переименовать файл из-за ошибки: ") +
-				ex->Message);
+				ex.Message);
 		}
 		Form1->LoadBases(index);
 		//Form1->LoadAllBases();

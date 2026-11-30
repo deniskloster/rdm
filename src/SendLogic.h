@@ -78,6 +78,18 @@ enum CheckKind { KindStart, KindTest, KindPreview };
 
 std::vector<Issue> CheckCampaign(const CampaignInput &in, CheckKind kind);
 
+// 1.0.9: a line of the proxy list: "host:port" or "host:port:login:password"
+// (spaces around allowed); no host, no port 1-65535, a space or a "<" in the
+// host - not a proxy (an empty line or an HTML page is no list).
+bool ProxyLineValid(const std::string &line);
+// The first three digits of a reply ("421 ..." -> 421), 0 when none.
+int ReplyCode(const std::string &reply);
+// May the recipient be tried again later ("Resume")? A 4xx to RCPT or in the
+// reply that stopped the dialog; a network failure before the body went. A
+// 5xx or a break after the body went (the letter may have arrived) - no.
+bool IsTemporary(bool network, bool dataSent, int rcptCode,
+	const std::string &reply);
+
 } // namespace sendlogic
 
 #endif

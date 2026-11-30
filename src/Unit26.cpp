@@ -7,6 +7,11 @@
 #include "Lang.h"
 #include "Theme.h"
 #include "Unit1.h"
+#include "LogPage.h"
+#include "SendLog.h"
+#include <memory>
+#include <string>
+#include <vector>
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
@@ -66,46 +71,72 @@ void __fastcall TForm26::FormShow(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm26::ListBox1Click(TObject *Sender) {
-	if (ListBox1->ItemIndex >= 0) {
-		String data[6];
-		int index;
-		int find;
-		String t;
-		TStringList *temp = new TStringList;
-		temp->LoadFromFile(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-			nameCompany + "\\Logs\\" + ListBox1->Items->operator[]
-			(ListBox1->ItemIndex));
-		StringGrid1->RowCount = 2;
-		for (int i = 0; i < StringGrid1->ColCount; i++) {
-			StringGrid1->Cells[i][1] = "";
+	if (ListBox1->ItemIndex < 0)
+		return;
+	// 1.0.9: the .tsv files of 1.0.9 and the old ";" files through SendLog
+	// (a reply with ";" wrote past data[6]); at most 100000 rows.
+	String path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		nameCompany + "\\Logs\\" + ListBox1->Items->Strings[ListBox1->ItemIndex];
+	std::vector<sendlog::Record> recs;
+	const size_t kMax = 100000;
+	if (ExtractFileExt(path).LowerCase() == ".tsv") {
+		std::string data;
+		try {
+			std::unique_ptr<TFileStream> f(new TFileStream(path,
+				fmOpenRead | fmShareDenyNone));
+			data.resize((size_t)f->Size);
+			if (!data.empty())
+				f->ReadBuffer(&data[0], (int)data.size());
 		}
-		for (int i = 0; i < temp->Count; i++) {
-			t = temp->operator[](i);
-			index = 0;
-			find = t.Pos(";");
-			while (find > 0) {
-				data[index++] = t.SubString(1, find - 1);
-				t.Delete(1, find);
-				find = t.Pos(";");
-			}
-			data[index++] = t;
-			if (StringGrid1->Cells[0][StringGrid1->RowCount - 1].Length() > 0) {
-				StringGrid1->RowCount++;
-			}
-			StringGrid1->Cells[0][StringGrid1->RowCount - 1] =
-				IntToStr(StringGrid1->RowCount - 1);
-			StringGrid1->Cells[1][StringGrid1->RowCount - 1] = data[0];
-			StringGrid1->Cells[2][StringGrid1->RowCount - 1] = data[1];
-			StringGrid1->Cells[3][StringGrid1->RowCount - 1] = data[2];
-			StringGrid1->Cells[4][StringGrid1->RowCount - 1] = data[3];
-			StringGrid1->Cells[5][StringGrid1->RowCount - 1] = data[4];
-			StringGrid1->Cells[6][StringGrid1->RowCount - 1] = data[5];
-			StringGrid1->Row = StringGrid1->RowCount - 1;
+		catch (Exception &) {
+			return;
 		}
-		delete temp;
+		size_t start = 0;
+		while (start < data.size() && recs.size() < kMax) {
+			size_t nl = data.find('\n', start);
+			sendlog::Record r;
+			if (sendlog::FromTsv(data.substr(start, nl == std::string::npos ?
+				std::string::npos : nl - start), r))
+				recs.push_back(r);
+			if (nl == std::string::npos)
+				break;
+			start = nl + 1;
+		}
+	}
+	else {
+		TStringList *lines = new TStringList;
+		try {
+			lines->LoadFromFile(path);
+		}
+		catch (...) {
+		}
+		for (int i = 0; i < lines->Count && recs.size() < kMax; i++) {
+			sendlog::Record r;
+			String line = lines->Strings[i];
+			if (sendlog::FromOldLine(std::wstring(line.c_str(), line.Length()), r))
+				recs.push_back(r);
+		}
+		delete lines;
+	}
+	StringGrid1->RowCount = recs.empty() ? 2 : (int)recs.size() + 1;
+	for (int c = 0; c < StringGrid1->ColCount; c++)
+		StringGrid1->Cells[c][1] = "";
+	for (size_t k = 0; k < recs.size(); k++) {
+		const sendlog::Record &r = recs[k];
+		int row = (int)k + 1;
+		StringGrid1->Cells[0][row] = IntToStr(row);
+		StringGrid1->Cells[1][row] = r.thread > 0 ? IntToStr(r.thread) : String();
+		StringGrid1->Cells[2][row] = FormatDateTime(r.time >= 1 ?
+			"dd.mm.yyyy hh:nn:ss" : "hh:nn:ss", TDateTime(r.time));
+		StringGrid1->Cells[3][row] = String(r.from.c_str());
+		StringGrid1->Cells[4][row] = String(r.recipient.c_str());
+		StringGrid1->Cells[5][row] = String(r.via.c_str());
+		String status = LogKindText(r.kind);
+		if (!r.text.empty())
+			status += ": " + String(r.text.c_str());
+		StringGrid1->Cells[6][row] = status;
 	}
 }
-
 // ---------------------------------------------------------------------------
 void __fastcall TForm26::StringGrid1MouseUp(TObject *Sender,
 	TMouseButton Button, TShiftState Shift, int X, int Y) {

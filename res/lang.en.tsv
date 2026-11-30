@@ -804,3 +804,67 @@ Message-ID как у почтовой программы	Message-ID like a mail 
 Макрос в тексте должен быть целым: от {% до %}.	A macro inside the text must be whole: from {% to %}.
 Знак % не может стоять в начале или в конце текста или варианта.	A % sign cannot start or end the text or a variant.
 В адресе нельзя ставить макросы: при отправке они не подставляются.	Macros do not work in the address: they are not filled in when sending.
+Изменить макрос	Edit macro
+Выберите заголовок справа, чтобы вставить макрос	Choose a header on the right to insert a macro
+Выберите письмо справа, чтобы вставить макрос	Choose a letter on the right to insert a macro
+Своих макросов нет	No macros of your own
+Окно «Макросы»…	Macros window…
+Отменить	Undo
+Вырезать	Cut
+Вставить из буфера	Paste
+Выделить всё	Select all
+Предупреждение	Warning
+Сообщение	Message
+Показать:	Show:
+Все записи	All records
+Предупреждения	Warnings
+Сообщения	Messages
+Фильтр:	Filter:
+Поиск: адрес, домен, прокси, ответ	Search: address, domain, proxy, reply
+Следить за новыми	Follow new lines
+Список сам прокручивается к последней записи	The list scrolls to the newest record by itself
+Поток	Thread
+Прокси / аккаунт	Proxy / account
+Фильтр	Filter
+Все фильтры	All filters
+Другие	Others
+Показано	Shown
+из	of
+GET: пустой ответ или страница недоступна:	GET: empty answer or the page is unreachable:
+(сообщается один раз за запуск)	(said once per run)
+Аккаунт убран из списка по правилу фильтра	The account was taken off the list by a filter rule
+ошибка DNS при поиске MX: 	DNS error while looking up MX: 
+нет рабочего прокси: письмо не отправлено напрямую	no working proxy: the letter was not sent directly
+нет рабочего прокси	no working proxy
+Нет подключения, попытка	No connection, attempt
+Временная ошибка, адрес повторится при «Продолжить»:	Temporary error, the address goes again on "Resume":
+Используются первые	Using the first
+Список прокси по адресу не загрузился:	The proxy list did not load from the address:
+Пропущено строк прокси без «адрес:порт»:	Proxy lines without "host:port" left out:
+Нет ни одного рабочего прокси: рассылка не запущена.	No working proxy: the mailing did not start.
+Прокси не заданы: письма уходят напрямую с этого компьютера.	No proxies set: letters go directly from this computer.
+Прокси в работе:	Proxies in use:
+SMTP-серверов	SMTP servers
+тестовых ящиков	test mailboxes
+имён отправителя	sender names
+адресов отправителя	sender addresses
+тем	subjects
+Во время рассылки кампании и категории менять нельзя: остановите рассылку и дождитесь конца потоков.	Campaigns and categories cannot change during a mailing: stop it and wait for the threads to finish.
+Идёт рассылка. Остановить её и выйти?	A mailing is running. Stop it and exit?
+Дождитесь, пока закончат потоки прошлого запуска.	Wait until the threads of the last run finish.
+Нет ни одного рабочего прокси: рассылка не запущена. Проверьте список прокси или адрес списка.	No working proxy: the mailing did not start. Check the proxy list or its address.
+старт рассылки, потоков:	mailing started, threads:
+Стоп: потоки допишут начатые письма и закончат.	Stop: the threads finish the letters they started and end.
+рассылка продолжена, потоков:	mailing resumed, threads:
+Рассылка закончена: отправлено	Mailing finished: sent
+ошибок	errors
+Автостоп по фильтру	Auto stop by filter
+ответов за 10 с	replies in 10 s
+Заморозка, мин:	Freeze, min:
+Рассылка остановлена.	The mailing is stopped.
+Ошибка в функции FlushFilterHits	Error in function FlushFilterHits
+Адреса отмеченных фильтров заменят текущую базу рассылки. Прежняя база сохранится рядом с расширением .bak. Продолжить?	The addresses of the checked filters will replace the current mailing base. The old base is kept next to it with the .bak extension. Continue?
+В названии фильтра нельзя использовать знаки / : * ? < > | и « - ».	A filter name cannot have the signs / : * ? < > | or « - ».
+Нет ни одного рабочего прокси: тест не отправлен.	No working proxy: the test was not sent.
+масок фильтра	masks of the filter
+фильтров	filters

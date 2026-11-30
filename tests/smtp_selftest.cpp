@@ -1062,6 +1062,35 @@ static void TestSendLogic() {
 	}
 }
 
+// 1.0.9: proxy lines and temporary failures
+static void TestSendLogic109() {
+	using namespace sendlogic;
+	Expect(ProxyLineValid("1.2.3.4:1080"), "proxy host:port");
+	Expect(ProxyLineValid("  proxy.test:8080:user:pass  "), "proxy with login, spaces around");
+	Expect(!ProxyLineValid(""), "proxy: empty line");
+	Expect(!ProxyLineValid("1.2.3.4"), "proxy: no port");
+	Expect(!ProxyLineValid("1.2.3.4:"), "proxy: empty port");
+	Expect(!ProxyLineValid(":1080"), "proxy: no host");
+	Expect(!ProxyLineValid("1.2.3.4:abc"), "proxy: port not a number");
+	Expect(!ProxyLineValid("1.2.3.4:70000"), "proxy: port too big");
+	Expect(!ProxyLineValid("1.2.3.4:0"), "proxy: port 0");
+	Expect(!ProxyLineValid("a b:1080"), "proxy: space in the host");
+	Expect(!ProxyLineValid("<html>:80"), "proxy: an HTML page is not a list");
+
+	Expect(IsTemporary(false, false, 450, ""), "temporary: RCPT 450");
+	Expect(IsTemporary(false, true, 421, ""), "temporary: RCPT 421 after data");
+	Expect(!IsTemporary(false, false, 550, ""), "permanent: RCPT 550");
+	Expect(IsTemporary(true, false, 0, ""), "temporary: network before data");
+	Expect(!IsTemporary(true, true, 0, ""), "not again: network after data");
+	Expect(IsTemporary(false, false, 0, "451 4.7.1 try later"), "temporary: 451 reply");
+	Expect(IsTemporary(false, true, 0, "452 4.3.1 queue full"), "temporary: 452 to the end of data");
+	Expect(!IsTemporary(false, false, 0, "554 5.7.1 no"), "permanent: 554 reply");
+	Expect(!IsTemporary(false, false, 0, ""), "no reason: not temporary");
+	Expect(IsTemporary(false, false, 550, "451 later") == false, "the RCPT code wins");
+	Expect(ReplyCode("250-first\r\n250 ok") == 250 && ReplyCode("x") == 0 &&
+		ReplyCode(" 421 bye") == 421, "ReplyCode");
+}
+
 #ifdef _WIN32
 // ---- MX lookup (live DNS) -------------------------------------------------
 
@@ -1109,6 +1138,7 @@ int main() {
 	TestFormat();
 	TestRun();
 	TestSendLogic();
+	TestSendLogic109();
 #ifdef _WIN32
 	TestMx();
 #endif

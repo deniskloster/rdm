@@ -2,6 +2,7 @@
 
 #include <vcl.h>
 #pragma hdrstop
+#include <memory>
 
 #include "Unit14.h"
 #include "Lang.h"
@@ -47,7 +48,8 @@ void __fastcall TForm14::SpeedButton2Click(TObject *Sender)
 
 void __fastcall TForm14::SpeedButton3Click(TObject *Sender)
 {
-	if (MessageDlg(tr("Вы уверены, что хотите перенести адреса выделенных фильтров в базу?"), mtConfirmation,
+	// 1.0.9: say that the base is replaced; the old one is kept as .bak
+	if (MessageDlg(tr("Адреса отмеченных фильтров заменят текущую базу рассылки. Прежняя база сохранится рядом с расширением .bak. Продолжить?"), mtConfirmation,
 			TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
 
 	TStringList *temp = new TStringList;
@@ -65,7 +67,26 @@ void __fastcall TForm14::SpeedButton3Click(TObject *Sender)
 		};
 	};
 	String tempString;
+	// no empty lines and no repeats (one address can be in several filters)
+	// (the order of the filters is kept: a sorted list would reorder the base)
+	std::unique_ptr<TStringList> seen(new TStringList);
+	seen->Sorted = true;
+	seen->Duplicates = System::Classes::dupIgnore;
+	seen->CaseSensitive = false;
+	std::unique_ptr<TStringList> kept(new TStringList);
+	for (int k = 0; k < bigTemp->Count; k++) {
+		String line = bigTemp->Strings[k].Trim();
+		int at;
+		if (!line.IsEmpty() && !seen->Find(line, at)) {
+			seen->Add(line);
+			kept->Add(line);
+		}
+	}
+	bigTemp->Assign(kept.get());
 	if (bigTemp->Count > 0) {
+		if (FileExists(Form14->PathBase))
+			CopyFileW(Form14->PathBase.c_str(), (Form14->PathBase + ".bak").c_str(),
+				FALSE);
 		bigTemp->SaveToFile(Form14->PathBase);
 		ShowMessage(tr("В базу перенесено ")+IntToStr(bigTemp->Count)+tr(" адресов"));
 	} else {

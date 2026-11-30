@@ -16,6 +16,7 @@
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.Dialogs.hpp>
+#include <string>
 #include <vector>
 #include "SynEdit.hpp"
 //---------------------------------------------------------------------------
@@ -165,5 +166,8 @@ extern PACKAGE TForm10 *Form10;
 // GET checks whose result came back to the main thread (with or without the
 // window).
 int MacrosGetChecksDone();
+// 1.0.9: texts of the catalog for the right-click menu of the editors.
+String MacroGroupText(int group);
+String MacroTitleText(const std::string &name);
 //---------------------------------------------------------------------------
 #endif

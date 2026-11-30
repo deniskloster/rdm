@@ -88,6 +88,28 @@ std::wstring CleanUserName(const std::wstring &raw);
 std::vector<std::wstring> UserSamples(const std::vector<std::wstring> &lines,
 	int mode, int repeat, int count, macrogen::Rng rng);
 
+// ---- highlighting (1.0.9) ----
+// inner: the text between "{%" and "%}". True when DecodingMacros has a
+// handler for it (the same names and prefixes, case-sensitive); USER_ only
+// for a user macro of the campaign (userNames, the file names). An unknown
+// macro loses its braces and goes into the letter as text.
+bool KnownMacro(const std::wstring &inner,
+	const std::vector<std::wstring> &userNames);
+
+enum SpanKind { SpanMacro, SpanUnknown };
+struct Span {
+	int start, end;                    // characters [start, end) of the line
+	int depth;                         // 0 the outermost
+	SpanKind kind;
+};
+// Every whole macro of one line, nested ones too, counted like the engine
+// counts "{%" and "%}"; outer macros first. A "{%" left open at the end of
+// the line or a lone "%}" gives nothing: a macro may go on to the next line.
+std::vector<Span> ScanLine(const std::wstring &line,
+	const std::vector<std::wstring> &userNames);
+// The outermost whole macro that covers character `pos` of the line.
+bool MacroAt(const std::wstring &line, int pos, int &start, int &end);
+
 } // namespace macrocat
 
 #endif

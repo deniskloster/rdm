@@ -29,6 +29,8 @@ void __fastcall TForm3::FormShow(TObject *Sender) {
 
 // ---------------------------------------------------------------------------
 void __fastcall TForm3::SpeedButton1Click(TObject *Sender) {
+	if (TreeLocked()) // 1.0.9: not while a mailing runs
+		return;
 	int countCategory;
 	countCategory = CheckListBox1->Items->Count;
 	TStringList *deleteList = new TStringList;

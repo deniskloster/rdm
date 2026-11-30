@@ -20,7 +20,7 @@ __fastcall TForm7::TForm7(TComponent* Owner) : TForm(Owner) {
 void __fastcall TForm7::SpeedButton1Click(TObject *Sender) {
 	RichEdit1->Clear();
     for(int i=0;i<CheckListBox1->Items->Count;i++) {
-        CheckListBox1->Checked[i] == false;
+        CheckListBox1->Checked[i] = false; // 1.0.9: was a comparison
     }
 }
 // ---------------------------------------------------------------------------
@@ -40,12 +40,26 @@ void __fastcall TForm7::SpeedButton2Click(TObject *Sender) {
 					break;
 				};
 			};
+			// 1.0.9: the name is a folder and is split on " - " in the counts
+			String name = Edit1->Text.Trim();
+			if (name.LastDelimiter("\\/:*?\"<>|") > 0 || name.Pos(" - ") > 0 ||
+				name == "Others" || name.IsEmpty()) {
+				ShowMessage(tr("В названии фильтра нельзя использовать знаки / : * ? < > | и « - »."));
+				return;
+			}
 			if (povtor == false) {
 				String dir;
 				dir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
 					Form1->companies[indexCompany] + "\\Filters\\";
-				RichEdit1->Lines->SaveToFile(dir + Edit1->Text + ".txt",
-					TEncoding::Unicode);
+				// 1.0.9: the masks as text (the rich edit wrote RTF, and RTF
+				// masks never matched); empty lines out
+				TStringList *masks = new TStringList;
+				masks->Text = RichEdit1->Text;
+				for (int k = masks->Count - 1; k >= 0; k--)
+					if (masks->Strings[k].Trim().IsEmpty())
+						masks->Delete(k);
+				masks->SaveToFile(dir + Edit1->Text + ".txt", TEncoding::Unicode);
+				delete masks;
 				CreateDir(dir + "" + Edit1->Text + "\\");
                 String t = "";
                 for(int i=0;i<CheckListBox1->Items->Count;i++) {
@@ -58,6 +72,7 @@ void __fastcall TForm7::SpeedButton2Click(TObject *Sender) {
                 TStringList *temp = new TStringList;
                 temp->Text = t;
                 temp->SaveToFile(dir + "" + Edit1->Text + "\\Options.txt");
+                delete temp;
 				Form1->LoadFilters(indexCompany);
 				Form7->Close();
 			};

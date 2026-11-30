@@ -48,9 +48,15 @@ USEFORM("Unit24.cpp", Form24);
 #include "SendLogic.h"
 #include "MxLookup.h"
 #include "SmtpDialogPage.h"
+#include "MacroEdit.h"
+#include "LogPage.h"
 #include "MacroGen.h"
 #include "MacroCatalog.h"
 #include <vector>
+#include <algorithm>
+#include <map>
+#include <mutex>
+#include <set>
 #include <functional>
 #include <unordered_set>
 #include "httpsend.hpp"
@@ -78,6 +84,13 @@ HANDLE hMutex[201][60]; // объявляем мьютекс 201й общий
 // Per campaign: pause after N letters and the filter freeze (3.7).
 sendlogic::PauseGate g_pauseGate[200];
 int WriteLog(int i, String name, String text);
+int WriteLogError(int i, String name, String text);
+int WriteLogWarn(int i, String name, String text);
+void LogProgram(const String &text);
+bool LogOnce(int i, const String &key);
+void Notice(const String &text);
+void FlushSent(int i);
+bool CampaignBusy(int i);
 HANDLE MacrosMutex[200][100]; // Мьютекс для пользовательских макросов
 TStringList *MacrosMemory[200][100];
 TStringList *tableInsideCompany[200];
@@ -85,6 +98,18 @@ TStringList *tableAllBases;
 int timerSpeedMin[200][60];
 int indexTimerSpeedMin[200];
 String GeneratedNameLogs[200];
+bool g_filtersDirty[200]; // 1.0.9: Users.txt of the campaign got new lines
+bool g_starting = false;  // 1.0.9: "Start"/"Resume" is launching threads
+struct StartingFlag {
+	StartingFlag() {
+		g_starting = true;
+	}
+	~StartingFlag() {
+		g_starting = false;
+	}
+};
+bool g_noExitQuestion = false; // /uishots closes without the question
+bool g_quietMessages = false;  // /uishots: notices go to the log, no window
 int IndexCompanyLogs;
 // НОВЫЕ ПЕРЕМЕННЫЕ
 TStringList *proxyList[200];
@@ -92,7 +117,8 @@ TStringList *authList[200];
 int globalIndexAuthAccount[200];
 int globalIndexProxy[200];
 int globalIndexFullBase[200];
-int DeleteAuthAccount(int i, String login, String pass, String email);
+bool DeleteAuthAccount(int i, String login, String pass, String email,
+	const String &raw = String());
 
 typedef struct {
 	String tFromName[1000];
@@ -162,6 +188,7 @@ typedef struct {
 	String userAgent;
 	// Точно нужные
 	bool UseProxy;
+	bool proxyRequired; // 1.0.9: proxies were asked for: never connect directly
 	bool UseAuth;
 	bool HeloNameUseDigit;
 	bool HeloNameUseLittle;
@@ -524,7 +551,7 @@ int myRand(int countBase) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции myRand"));
+			LogProgram(tr("Ошибка в функции myRand"));
 		}
 		catch (...) {
 			//
@@ -543,23 +570,28 @@ int ShowButtons(bool start, bool pause, int i, int time) {
 		if (time > 0) {
 			// Filter freeze: every thread of the campaign waits (3.7 gate).
 			g_pauseGate[i].Freeze(time, GetTickCount64());
-			WriteLog(i, Form1->companies[i], tr("Заморозка ") + IntToStr(time) +
+			WriteLogWarn(i, Form1->companies[i], tr("Заморозка ") + IntToStr(time) +
 				tr(" мин: сработал фильтр"));
 		}
 		else {
 			WaitForSingleObject(hMutex[i][1], INFINITE);
 			Form1->StatCompany[i].StartCompany = start;
+			int threads = Form1->StatCompany[i].statThreadsCount;
 			ReleaseMutex(hMutex[i][1]);
 
-			if (start == true) {
+			// 1.0.9: the buttons belong to the campaign on screen; "Start" and
+			// "Resume" wait until the last thread of a stopped run is gone
+			if (i != Form1->nowIndexCompany) {
+			}
+			else if (start == true) {
 				Form1->SpeedButton9->Enabled = false;
 				Form1->SpeedButton10->Enabled = false;
 				Form1->SpeedButton11->Enabled = true;
 				// Form1->SpeedButton12->Enabled = false;
 			}
 			else {
-				Form1->SpeedButton9->Enabled = true;
-				Form1->SpeedButton10->Enabled = true;
+				Form1->SpeedButton9->Enabled = threads <= 0;
+				Form1->SpeedButton10->Enabled = threads <= 0;
 				Form1->SpeedButton11->Enabled = false;
 				// Form1->SpeedButton12->Enabled = true;
 			};
@@ -568,7 +600,7 @@ int ShowButtons(bool start, bool pause, int i, int time) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции ShowButtons"));
+			LogProgram(tr("Ошибка в функции ShowButtons"));
 		}
 		catch (...) {
 			//
@@ -787,7 +819,7 @@ String USER(HeaderSettings &hSettings, int k, int rez, int skip, bool dyn,
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции USER"));
+			LogProgram(tr("Ошибка в функции USER"));
 		}
 		catch (...) {
 			//
@@ -1080,7 +1112,7 @@ String DATE_TIME(String Text) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции DateTime"));
+			LogProgram(tr("Ошибка в функции DateTime"));
 		}
 		catch (...) {
 			//
@@ -1150,7 +1182,7 @@ String RND_IP(String text1) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции RND_IP"));
+			LogProgram(tr("Ошибка в функции RND_IP"));
 		}
 		catch (...) {
 			//
@@ -1222,7 +1254,7 @@ String RND_ALL(String Text) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции RND_ALL"));
+			LogProgram(tr("Ошибка в функции RND_ALL"));
 		}
 		catch (...) {
 			//
@@ -1290,15 +1322,44 @@ String MULTI(String a) {
 	}
 };
 
+// 1.0.9: the structured log of the campaign (LogPage/SendLog); `name` is
+// kept for the callers.
 int WriteLog(int i, String name, String text) {
-	WaitForSingleObject(hMutex[i][17], INFINITE);
-	try{
-		Form1->Logs[i]->Append("[" + name + "]: " + text);
-	} catch(...) {
-		//
-    }
-	ReleaseMutex(hMutex[i][17]);
+	LogEvent(i, sendlog::KInfo, 0, "", "", "", "", "", text);
 	return 0;
+}
+
+int WriteLogError(int i, String name, String text) {
+	LogEvent(i, sendlog::KError, 0, "", "", "", "", "", text);
+	return 0;
+}
+
+int WriteLogWarn(int i, String name, String text) {
+	LogEvent(i, sendlog::KWarn, 0, "", "", "", "", "", text);
+	return 0;
+}
+
+// 1.0.9: true the first time `key` comes for campaign i in this run (repeated
+// warnings: once). StartThread of thread 0 clears the keys of the campaign.
+// never freed: a thread may still log while the process ends
+std::mutex *g_onceLock = new std::mutex;
+std::set<String> *g_once = new std::set<String>[201];
+
+bool LogOnce(int i, const String &key) {
+	std::lock_guard<std::mutex> lock(*g_onceLock);
+	return g_once[i >= 0 && i < 200 ? i : 200].insert(key).second;
+}
+
+void LogOnceReset(int i) {
+	std::lock_guard<std::mutex> lock(*g_onceLock);
+	g_once[i >= 0 && i < 200 ? i : 200].clear();
+}
+
+// An error of the program (was a line in the shared memo): into the log of
+// the campaign on screen.
+void LogProgram(const String &text) {
+	LogEvent(Form1 && Form1->nowIndexCompany >= 0 ? Form1->nowIndexCompany : 200,
+		sendlog::KError, 0, "", "", "", "", "", text);
 }
 
 String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
@@ -1377,7 +1438,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса INVIS"));
 		}
 		try {
@@ -1414,7 +1475,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса STR_OPEN_CLOSE"));
 		}
 		try {
@@ -1434,7 +1495,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса OR"));
 		}
 		try {
@@ -1444,7 +1505,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RECIPIENTS"));
 		}
 		try {
@@ -1455,12 +1516,19 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 				if (tempFind > 0) {
 					macros = macros.SubString(1, tempFind - 1);
 				}
-				outText.Insert(td->noNetwork ? String("[GET ") + macros + "]" :
-					MacrosGet(macros), find);
+				String page = td->noNetwork ? String("[GET ") + macros + "]" :
+					MacrosGet(macros);
+				// 1.0.9: an empty page is no longer silent
+				if (page.IsEmpty() && !td->noNetwork &&
+					LogOnce(td->IndexCompany, "get:" + macros))
+					WriteLogWarn(td->IndexCompany, td->nameCompany,
+						tr("GET: пустой ответ или страница недоступна:") + " " + macros +
+						" " + tr("(сообщается один раз за запуск)"));
+				outText.Insert(page, find);
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса GET"));
 		}
 		try {
@@ -1489,7 +1557,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса MULTI"));
 		}
 		try {
@@ -1499,7 +1567,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса FROM_NAME"));
 		}
 		try {
@@ -1509,7 +1577,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса MESSAGE"));
 		}
 		try {
@@ -1526,7 +1594,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса MESSAGE"));
 		}
 		// ---- 3.8 macros (compare macroName, see above) ----
@@ -1590,7 +1658,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса ") + macroName);
 		}
 		try {
@@ -1600,7 +1668,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса FROM_ADDRESS"));
 		}
 		try {
@@ -1610,7 +1678,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса SUBJECT"));
 		}
 		try {
@@ -1620,7 +1688,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса ENCODING"));
 		}
 		try {
@@ -1638,7 +1706,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса BOUNDARY"));
 		}
 		try {
@@ -1648,7 +1716,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса PROXY"));
 		}
 		try {
@@ -1661,7 +1729,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса LOGIN"));
 		}
 		try {
@@ -1680,7 +1748,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса DOMAIN"));
 		}
 		try {
@@ -1698,7 +1766,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RND_ALL"));
 		}
 		try {
@@ -1716,7 +1784,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RND_SYMBOLS"));
 		}
 		try {
@@ -1757,7 +1825,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса USER_"));
 		}
 		try {
@@ -1775,7 +1843,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RND_IP"));
 		}
 		try {
@@ -1793,7 +1861,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса DATE_TIME"));
 		}
 		try {
@@ -1811,7 +1879,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RANGE"));
 		}
 		try {
@@ -1829,7 +1897,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса HEX"));
 		}
 		try {
@@ -1861,7 +1929,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса RESYM_OPEN_CLOSE"));
 		}
 		try {
@@ -1918,7 +1986,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса TAG_OPEN_CLOSE"));
 		}
 		try {
@@ -1943,7 +2011,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса URL_OPEN_CLOSE"));
 		}
 		try {
@@ -1968,7 +2036,7 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			}
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса BASE64_OPEN_CLOSE"));
 		}
 		find = outText.Pos("{%");
@@ -2096,11 +2164,12 @@ String AutoDetected(UnicodeString domain) {
 	return ret;
 }
 
-int SendError(String errorMessage, String filtersText[50][100],
+String SendError(String errorMessage, String filtersText[50][100],
 	int countFilters, int countInFilter[50], String filtersName[50],
 	String filtersOptions[50], String header, String host, String socksHost,
 	String socksPort, String recipient, String dir,
-	int indexCompany, int recipientCount, String l, String p, String e) {
+	int indexCompany, int recipientCount, String l, String p, String e,
+	const String &rawAccount) {
 	try {
 		String path;
 		bool deleteAcc = false;
@@ -2119,34 +2188,42 @@ int SendError(String errorMessage, String filtersText[50][100],
 				break;
 			};
 		};
-		if (finded == true) {
-			// Form1->ErrorFilterList[indexCompany]->Append(path + " - " + recipient[i]);
+		if (!finded)
+			path = "Others";
+		// 1.0.9: at most 10000 per 10 s (the array has no more room); the log
+		// still gets the line
+		if (Form1->ErrorFilterListArrayCount[indexCompany] < 10000) {
 			Form1->ErrorFilterListArray[indexCompany]
 				[Form1->ErrorFilterListArrayCount[indexCompany]] =
 				path + " - " + recipient;
-			if (deleteAcc == true) {
-				DeleteAuthAccount(indexCompany, l, p, e);
-			}
 			Form1->ErrorFilterListArrayCount[indexCompany]++;
 		}
-		else {
-			Form1->ErrorFilterListArray[indexCompany]
-				[Form1->ErrorFilterListArrayCount[indexCompany]] =
-				"Others - " + recipient;
-			Form1->ErrorFilterListArrayCount[indexCompany]++;
-		};
+		if (deleteAcc == true && DeleteAuthAccount(indexCompany, l, p, e,
+			rawAccount))
+			LogEvent(indexCompany, sendlog::KWarn, 0, "", "", host, l, path,
+				tr("Аккаунт убран из списка по правилу фильтра"));
+		return path;
 	}
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции SendError"));
+			LogProgram(tr("Ошибка в функции SendError"));
 		}
 		catch (...) {
 			//
 		}
 		ReleaseMutex(hMutex[200][0]);
 	}
-	return 0;
+	return "Others";
+}
+
+// 1.0.9: rand() gives 0..32767 here: a list longer than that never got its
+// tail; two calls make 30 bits.
+int RandIndex(int n) {
+	if (n <= 1)
+		return 0;
+	unsigned r = ((unsigned)rand() << 15) ^ (unsigned)rand();
+	return (int)(r % (unsigned)n);
 }
 
 String GetAuthAccount(bool randAuth, int i) {
@@ -2154,7 +2231,7 @@ String GetAuthAccount(bool randAuth, int i) {
 	WaitForSingleObject(hMutex[i][21], INFINITE);
 	if (authList[i]->Count > 0) {
 		if (randAuth == true) {
-			globalIndexAuthAccount[i] = rand() % authList[i]->Count;
+			globalIndexAuthAccount[i] = RandIndex(authList[i]->Count);
 			acc = authList[i]->operator[](globalIndexAuthAccount[i]);
 		}
 		else {
@@ -2175,7 +2252,7 @@ String GetProxy(bool randProxy, int i) {
 	WaitForSingleObject(hMutex[i][22], INFINITE);
 	if (proxyList[i]->Count > 0) {
 		if (randProxy == true) {
-			globalIndexProxy[i] = rand() % proxyList[i]->Count;
+			globalIndexProxy[i] = RandIndex(proxyList[i]->Count);
 			proxy = proxyList[i]->operator[](globalIndexProxy[i]);
 		}
 		else {
@@ -2193,17 +2270,15 @@ String GetProxy(bool randProxy, int i) {
 }
 
 String GetRecipient(int i) {
-	String recipient = "";
-	if (Form1->FullBase[i]->Count > 0) {
-		try {
-			recipient = Form1->FullBase[i]->operator[]
-				(globalIndexFullBase[i]++);
-		}
-		catch (...) {
-			recipient = "";
-		}
+	// 1.0.9: an empty line of the base is skipped ("" means the end of the
+	// base, and the thread stopped there)
+	while (globalIndexFullBase[i] >= 0 &&
+		globalIndexFullBase[i] < Form1->FullBase[i]->Count) {
+		String recipient = Form1->FullBase[i]->Strings[globalIndexFullBase[i]++];
+		if (!recipient.Trim().IsEmpty())
+			return recipient;
 	}
-	return recipient;
+	return "";
 }
 
 int DecodeAuthAccount(String auth, String &login, String &pass, String &email) {
@@ -2229,22 +2304,29 @@ int DecodeAuthAccount(String auth, String &login, String &pass, String &email) {
 	return 0;
 }
 
-int DeleteAuthAccount(int i, String login, String pass, String email) {
+// 1.0.9: `raw` is the line of the list the letter used (before macros and
+// before the domain is cut off the login): the rebuilt "login:pass" did not
+// match such lines and the account was never removed.
+bool DeleteAuthAccount(int i, String login, String pass, String email,
+	const String &raw) {
 	String textFind = login + ":" + pass;
 	if (email.Length() > 0 && email.Compare(login) != 0)
 		textFind += ":" + email;
+	bool found = false;
 	WaitForSingleObject(hMutex[i][21], INFINITE);
 	for (int a = 0; a < authList[i]->Count; a++) {
-		if (textFind.Compare(authList[i]->operator[](a)) == 0) {
+		String line = authList[i]->Strings[a];
+		if ((!raw.IsEmpty() && line == raw) || line == textFind) {
 			WaitForSingleObject(hMutex[200][48], INFINITE);
-			invalidAccounts->Append(textFind);
+			invalidAccounts->Append(line);
 			ReleaseMutex(hMutex[200][48]);
 			authList[i]->Delete(a);
+			found = true;
 			break;
 		}
 	}
 	ReleaseMutex(hMutex[i][21]);
-	return 0;
+	return found;
 }
 
 int DecodeProxy(String proxy, String &host, String &port, String &login,
@@ -2432,11 +2514,12 @@ AnsiString PrepareWireMessage(const String &message, const String &fromAddress,
 		if (signedOk)
 			wire = header + wire;
 		else if (found)
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 			tr("DKIM: ошибка подписи: ") + String(error.c_str()));
-		else
-			WriteLog(td->IndexCompany, td->nameCompany,
-			tr("DKIM: нет ключа для домена ") + String(domain.c_str()));
+		else if (LogOnce(td->IndexCompany, "dkim:" + String(domain.c_str())))
+			WriteLogWarn(td->IndexCompany, td->nameCompany,
+			tr("DKIM: нет ключа для домена ") + String(domain.c_str()) + " " +
+			tr("(сообщается один раз за запуск)"));
 	}
 	return AnsiString(wire.data(), (int)wire.size());
 }
@@ -2636,7 +2719,43 @@ basetools::Result SubtractUrl(const std::wstring &base, const std::wstring &url,
 	return basetools::SubtractData(base, data, &progress);
 }
 
+// 1.0.9: a thread ("Test") leaves the text for Timer1: the status bar is VCL,
+// and "Start" holds hMutex[200][14] while it pumps messages.
+struct PendingStatus {
+	std::mutex lock;
+	String text, hint;
+	bool showHint, pending;
+	PendingStatus() : showHint(false), pending(false) {
+	}
+};
+PendingStatus *g_status = new PendingStatus(); // never freed (threads)
+
+void ApplyPendingStatus() {
+	String text, hint;
+	bool showHint;
+	{
+		std::lock_guard<std::mutex> lock(g_status->lock);
+		if (!g_status->pending)
+			return;
+		g_status->pending = false;
+		text = g_status->text;
+		hint = g_status->hint;
+		showHint = g_status->showHint;
+	}
+	Form1->StatusBar1->Panels->operator[](0)->Text = text;
+	Form1->StatusBar1->ShowHint = showHint;
+	Form1->StatusBar1->Hint = hint;
+}
+
 int WriteStatus(String text, bool showHint, String hint) {
+	if (GetCurrentThreadId() != MainThreadID) {
+		std::lock_guard<std::mutex> lock(g_status->lock);
+		g_status->text = text;
+		g_status->hint = hint;
+		g_status->showHint = showHint;
+		g_status->pending = true;
+		return 0;
+	}
 	WaitForSingleObject(hMutex[200][14], INFINITE);
 	try {
 		Form1->StatusBar1->Panels->operator[](0)->Text = text;
@@ -2675,7 +2794,8 @@ std::string Bytes8(const String &s) {
 struct SendTarget {
 	String host, port, error;
 	bool ssl, forceHelo;
-	SendTarget() : port("25"), ssl(false), forceHelo(false) {
+	bool temporary; // 1.0.9: the error may pass (a DNS failure): try again later
+	SendTarget() : port("25"), ssl(false), forceHelo(false), temporary(false) {
 	}
 };
 
@@ -2728,6 +2848,14 @@ SendTarget MxTarget(ThreadData *td, const String &domain) {
 		}
 		if (a.status == mx::MxNoDomain) {
 			t.error = tr("домен не найден: ") + domain;
+			return t;
+		}
+		// 1.0.9: the DNS query failed: not the MX chosen in the list (it is
+		// another domain's), the address is tried again on "Resume"
+		if (a.status == mx::MxDnsError) {
+			t.error = tr("ошибка DNS при поиске MX: ") + domain + " (" +
+				IntToStr((int)a.error) + ")";
+			t.temporary = true;
 			return t;
 		}
 	}
@@ -2842,6 +2970,9 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 		}
 		SendTarget target = td->UseAuth ? AccountTarget(td, AuthLogin) :
 			MxTarget(td, recipientDomain);
+		// 1.0.9 (final review C1): proxies asked for: never straight from here
+		if (target.error.IsEmpty() && td->proxyRequired && ProxyHost.IsEmpty())
+			target.error = tr("нет рабочего прокси: письмо не отправлено напрямую");
 		// Расшифровываем макросы
 		DecodingFromName =
 			DecodingMacros(td->tHeaderSettings.tFromName
@@ -2906,7 +3037,7 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			WriteLog(td->IndexCompany, td->nameCompany,
 				tr("HELO-имя пустое, используется ") + HeloName);
 		if (!target.error.IsEmpty()) {
-			WriteLog(td->IndexCompany, td->nameCompany,
+			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка: ") + target.error);
 			WriteStatus(tr("Ошибка ") + NowText(), true, target.error);
 		}
@@ -2928,22 +3059,25 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 					tr("Соединение без шифрования"));
 			if (!res.connectError && res.dialog.outcome == smtpdialog::OutSent) {
 				WriteStatus(tr("Отправлено ") + NowText(), false, "");
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Успешно отправлено"));
+				// 1.0.9: a "sent" record, so the "Sent" filter shows tests too
+				LogEvent(td->IndexCompany, sendlog::KSent, 0, DecodingFromAddress,
+					recipientLogin + "@" + recipientDomain, target.host + ":" +
+					target.port, td->UseProxy && !ProxyHost.IsEmpty() ? ProxyHost +
+					":" + ProxyPort : String(), "", tr("Успешно отправлено"));
 			}
 			else {
-				WriteLog(td->IndexCompany, td->nameCompany,
+				WriteLogError(td->IndexCompany, td->nameCompany,
 					tr("Ошибка: ") + res.reply);
 				WriteStatus(tr("Ошибка ") + NowText(), true, res.reply);
 			}
 		}
 	}
 	catch (Exception &e) {
-		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + e.Message);
+		WriteLogError(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + e.Message);
 		WriteStatus(tr("Ошибка ") + NowText(), true, e.Message);
 	}
 	catch (...) {
-		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка"));
+		WriteLogError(td->IndexCompany, td->nameCompany, tr("Ошибка"));
 		WriteStatus(tr("Ошибка ") + NowText(), false, "");
 	}
 	try {
@@ -2953,7 +3087,7 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 	catch (...) {
 		//
 	};
-	ExitThread(0u);
+	// 1.0.9: return instead of ExitThread: the destructors run
 	return 0;
 }
 
@@ -2966,33 +3100,6 @@ bool CheckStart(int i) {
 	return tStart;
 }
 
-int SaveLogs(int i, int c, String name, String t, int index) {
-	WaitForSingleObject(hMutex[index][45], INFINITE);
-	try{
-	AnsiString path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" + name +
-		"\\Logs\\" + GeneratedNameLogs[index];
-	if (DirectoryExists(ExtractFileDir(ParamStr(0)) + "\\Categories\\" + name +
-		"\\Logs", false) == false) {
-		CreateDir(ExtractFileDir(ParamStr(0)) + "\\Categories\\" + name +
-			"\\Logs");
-	}
-	int len;
-	AnsiString text = IntToStr(i) + "/" + IntToStr(c) + ";" + t + "\n";
-	std::ofstream f(path.c_str(), ios::app);
-	if (!f) {
-		//
-	}
-	else {
-		len = text.Length();
-		f.write(text.c_str(), len);
-		f.close();
-	};
-	} catch(...) {
-        //
-    }
-	ReleaseMutex(hMutex[index][45]);
-	return 0;
-}
 
 // Waits while the campaign pause gate is closed (pause after N letters or a
 // filter freeze); false when "Stop" is pressed.
@@ -3087,11 +3194,13 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 		ReleaseMutex(hMutex[company][1]);
 
 		std::vector<String> fail(n); // "" = sent, else the reply or reason
+		std::vector<bool> temp(n);   // 1.0.9: a failure worth trying again
 		std::vector<String> address(n);
+		String server, sentText;
 		bool finished = true;        // false: stopped, the letter goes back
 		bool noAccounts = false;
 		String DecodingFromAddress, LogProxy, ProxyHost, ProxyPort, AuthLogin,
-			AuthPass, AuthEmail;
+			AuthPass, AuthEmail, AuthRaw;
 		String DecodingHeader;
 		SendTarget target;
 		DWORD started = GetTickCount();
@@ -3118,6 +3227,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 					finished = false;
 				}
 				else {
+					AuthRaw = AuthAccount;
 					AuthAccount = DecodingMacros(AuthAccount, "", "", "", "", "",
 						DecodingBoundary, "", "", td);
 					DecodeAuthAccount(AuthAccount, AuthLogin, AuthPass, AuthEmail);
@@ -3185,9 +3295,20 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 				DecodingHeader = wireMessage;
 				target = td->UseAuth ? AccountTarget(td, AuthLogin) :
 					MxTarget(td, domain[0]);
+				if (!target.host.IsEmpty())
+					server = target.host + ":" + target.port;
 				if (!target.error.IsEmpty()) {
-					for (int k = 0; k < n; k++)
+					for (int k = 0; k < n; k++) {
 						fail[k] = target.error;
+						temp[k] = target.temporary;
+					}
+				}
+				else if (td->proxyRequired && ProxyHost.IsEmpty()) {
+					// 1.0.9: proxies were asked for: never straight from here
+					for (int k = 0; k < n; k++) {
+						fail[k] = tr("нет рабочего прокси: письмо не отправлено напрямую");
+						temp[k] = true;
+					}
 				}
 				else {
 					SmtpSendResult res;
@@ -3213,16 +3334,28 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 							ProxyPort, false);
 						sp.vars = DialogVars(td, HeloName, DecodingFromAddress,
 							address, wireMessage, AuthLogin, AuthPass);
+						if (td->proxyRequired && ProxyHost.IsEmpty()) {
+							res.connectError = true;
+							res.reply = tr("нет рабочего прокси");
+							continue;
+						}
 						res = SmtpSendMessage(sp);
 						if (!res.connectError) {
 							connected = true;
 							break;
 						}
-						WriteLog(company, td->nameCompany, res.reply);
+						LogEvent(company, sendlog::KWarn, td->NumberOfThread,
+							DecodingFromAddress, address[0] + (n > 1 ? " +" +
+							IntToStr(n - 1) : String()), server, td->UseProxy ?
+							LogProxy : String(), "", tr("Нет подключения, попытка") +
+							" " + IntToStr(tries + 1) + "/" +
+							IntToStr(sendlogic::kConnectTries) + ": " + res.reply);
 					}
 					if (finished && !connected) {
-						for (int k = 0; k < n; k++)
+						for (int k = 0; k < n; k++) {
 							fail[k] = tr("не удалось подключиться: ") + res.reply;
+							temp[k] = true;
+						}
 					}
 					else if (finished) {
 						const smtpdialog::Result &d = res.dialog;
@@ -3233,20 +3366,33 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 								String();
 							bool refused = known && !d.rcptReplies[k].empty() &&
 								!d.rcptAccepted[k];
+							int code = known && k < (int)d.rcptCodes.size() ?
+								d.rcptCodes[k] : 0;
 							if (d.outcome == smtpdialog::OutSent) {
-								if (refused)
+								if (refused) {
 									fail[k] = own;
+									temp[k] = sendlogic::IsTemporary(false, true,
+										code, "");
+								}
 							}
 							else if (d.outcome == smtpdialog::OutCancelled)
 								finished = false;
-							else
+							else {
 								fail[k] = refused ? own : res.reply;
+								// a break after the body went is not tried again:
+								// the letter may have arrived
+								temp[k] = sendlogic::IsTemporary(d.outcome ==
+									smtpdialog::OutNetwork, d.dataSent,
+									refused ? code : 0, d.reply);
+							}
 						}
+						if (d.outcome == smtpdialog::OutSent)
+							sentText = String(sendlogic::OneLine(
+								String(d.reply.c_str()).c_str()).c_str());
 						if (res.encrypted && !tlsLogged) {
 							tlsLogged = true;
-							WriteLog(company, td->nameCompany, tr("Поток номер ") +
-								IntToStr(td->NumberOfThread) + ": TLS " +
-								res.tlsLine);
+							LogEvent(company, sendlog::KInfo, td->NumberOfThread, "",
+								"", server, "", "", "TLS " + res.tlsLine);
 						}
 					}
 				}
@@ -3269,42 +3415,47 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 			Form1->StatCompany[company].statSelect -= n;
 			ReleaseMutex(hMutex[company][1]);
 			if (noAccounts) {
-				WriteLog(company, td->nameCompany, tr("Кончились аккаунты"));
+				WriteLogWarn(company, td->nameCompany, tr("Кончились аккаунты"));
 				break;
 			}
 			continue;
 		}
 		int tSucc = 0, tErr = 0;
+		// 1.0.9: every recipient gets a line in the log; the proxy and the
+		// account the letter went through
+		String via = td->UseProxy && !ProxyHost.IsEmpty() ? LogProxy : String();
+		if (td->UseAuth && !AuthLogin.IsEmpty())
+			via = via.IsEmpty() ? AuthLogin : AuthLogin + " / " + via;
 		for (int k = 0; k < n; k++) {
 			if (fail[k].IsEmpty()) {
 				tSucc++;
+				LogEvent(company, sendlog::KSent, td->NumberOfThread,
+					DecodingFromAddress, address[k], server, via, "", sentText);
 				continue;
 			}
 			tErr++;
 			// One line in the logs (multi-line 550-... replies); the filters
 			// below still get the whole reply.
 			String oneLine = String(sendlogic::OneLine(fail[k].c_str()).c_str());
-			WriteLog(company, td->nameCompany, address[k] + ": " + oneLine);
-			if (IsTestUser(td, recipient[k]))
-				continue;
-			WaitForSingleObject(hMutex[company][12], INFINITE);
-			SendError(fail[k], td->FilterText, td->CountFiltes, td->CountInFilter,
-				td->FiltersName, td->FilterOptions, DecodingHeader, target.host,
-				ProxyHost, ProxyPort, recipient[k], td->Path, company, n,
-				AuthLogin, AuthPass, AuthEmail);
-			ReleaseMutex(hMutex[company][12]);
-			SaveLogs(td->NumberOfThread, td->ThreadsCount, td->nameCompany,
-				NowText() + ";" + DecodingFromAddress + ";" + address[k] + ";" +
-				LogProxy + ";" + oneLine, company);
+			String bucket;
+			if (!IsTestUser(td, recipient[k])) {
+				WaitForSingleObject(hMutex[company][12], INFINITE);
+				bucket = SendError(fail[k], td->FilterText, td->CountFiltes,
+					td->CountInFilter, td->FiltersName, td->FilterOptions,
+					DecodingHeader, target.host, ProxyHost, ProxyPort,
+					recipient[k], td->Path, company, n, AuthLogin, AuthPass,
+					AuthEmail, AuthRaw);
+				ReleaseMutex(hMutex[company][12]);
+			}
+			LogEvent(company, sendlog::KError, td->NumberOfThread, DecodingFromAddress, address[k], server, via,
+				bucket, temp[k] ? tr("Временная ошибка, адрес повторится при «Продолжить»:") +
+				" " + oneLine : oneLine);
 		}
-		if (tErr == 0)
-			SaveLogs(td->NumberOfThread, td->ThreadsCount, td->nameCompany,
-				NowText() + ";" + DecodingFromAddress + ";" + address[0] + ";" +
-				LogProxy + tr(";успешно отправлено"), company);
-		// Сохранение отправленных: after the letter, so a stopped one goes again.
+		// Сохранение отправленных: after the letter, so a stopped one goes again;
+		// 1.0.9: a temporary failure stays out and goes again on "Resume".
 		WaitForSingleObject(hMutex[company][11], INFINITE);
 		for (int k = 0; k < n; k++)
-			if (!IsTestUser(td, recipient[k]))
+			if (!IsTestUser(td, recipient[k]) && !(temp[k] && !fail[k].IsEmpty()))
 				Form1->SaveSendedList[company]->Append(recipient[k]);
 		ReleaseMutex(hMutex[company][11]);
 		long long processed = 0;
@@ -3312,7 +3463,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 		try {
 			Form1->StatCompany[company].statSendSuccess += tSucc;
 			Form1->StatCompany[company].statSendError += tErr;
-			Form1->StatCompany[company].TimeOut += (int)(GetTickCount() - started);
+			Form1->StatCompany[company].TimeOut += (long long)(GetTickCount() - started);
 			Form1->StatCompany[company].statSelect -= n;
 			processed = Form1->StatCompany[company].statSendSuccess +
 				Form1->StatCompany[company].statSendError;
@@ -3365,7 +3516,7 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 	catch (...) {
 		//
 	}
-	ExitThread(0u);
+	// 1.0.9: return instead of ExitThread: the destructors run
 	return 0;
 }
 
@@ -3385,7 +3536,7 @@ int CountReconectThread(int full, int select, int number, int count) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции CountReconectThread"));
+			LogProgram(tr("Ошибка в функции CountReconectThread"));
 		}
 		catch (...) {
 			//
@@ -3395,12 +3546,16 @@ int CountReconectThread(int full, int select, int number, int count) {
 	return i;
 }
 
-String GetProxy(String url) {
+String GetProxy(String url, bool &ok) {
 	String ret;
+	ok = false;
 	TStringList *temp = new TStringList;
 	THTTPSend *http = new THTTPSend;
 	http->Sock->ConnectionTimeout = 30000; // connect and TLS (3.7)
-	if (http->HTTPMethod("GET", url) == true) {
+	// 1.0.9: only a 2xx answer is a list (a 404 page was read as proxies)
+	if (http->HTTPMethod("GET", url) == true && http->ResultCode >= 200 &&
+		http->ResultCode < 300) {
+		ok = true;
 		http->Document->Position = 0;
 		temp->LoadFromStream(http->Document);
 		ret = temp->Text;
@@ -3411,6 +3566,115 @@ String GetProxy(String url) {
 	delete temp;
 	delete http;
 	return ret;
+}
+
+// 1.0.9: a list longer than its array: the first `limit` are used, a line in
+// the log once per run (thread 0 says it).
+void ListCut(int i, int thread, int count, int limit, const String &what) {
+	if (thread == 0 && count > limit)
+		LogEvent(i, sendlog::KWarn, 0, "", "", "", "", "",
+			tr("Используются первые") + " " + IntToStr(limit) + " " + what +
+			" " + tr("из") + " " + IntToStr(count) + ".");
+}
+
+// 1.0.9: the campaign runs or its threads still finish their letters.
+bool CampaignBusy(int i) {
+	if (i < 0 || i >= 200)
+		return false;
+	WaitForSingleObject(hMutex[i][1], INFINITE);
+	bool busy = Form1->StatCompany[i].StartCompany ||
+		Form1->StatCompany[i].statThreadsCount > 0;
+	ReleaseMutex(hMutex[i][1]);
+	return busy;
+}
+
+// 1.0.9: did the operator ask for proxies? Accounts: the "proxy" box. MX: a
+// list or an address of a list is set (an empty list is direct sending, as
+// before).
+bool ProxiesAskedFor() {
+	if (Form1->ComboBox22->ItemIndex == 0)
+		return Form1->CheckBox14->Checked;
+	return Form1->CheckBox25->Checked || !Form1->RichEdit4->Text.Trim().IsEmpty();
+}
+
+// 1.0.9: the proxy list of campaign i for a run: from the address (only a 2xx
+// answer counts) or from the list; empty lines and lines without host:port are
+// left out (an empty line meant a direct connection). Returns the number of
+// proxies; `problem` says what was left out.
+int LoadProxies(int i, String &problem) {
+	problem = "";
+	String text;
+	if (Form1->CheckBox25->Checked) {
+		bool ok = false;
+		text = GetProxy(Form1->Edit60->Text, ok);
+		if (!ok) {
+			text = "";
+			problem = tr("Список прокси по адресу не загрузился:") + " " +
+				Form1->Edit60->Text;
+		}
+	}
+	else
+		text = Form1->RichEdit4->Text;
+	TStringList *lines = new TStringList;
+	TStringList *good = new TStringList;
+	lines->Text = text;
+	int bad = 0;
+	for (int k = 0; k < lines->Count; k++) {
+		String line = lines->Strings[k].Trim();
+		if (line.IsEmpty())
+			continue;
+		if (sendlogic::ProxyLineValid(Bytes8(line)))
+			good->Add(line);
+		else
+			bad++;
+	}
+	if (bad > 0 && problem.IsEmpty())
+		problem = tr("Пропущено строк прокси без «адрес:порт»:") + " " +
+			IntToStr(bad);
+	WaitForSingleObject(hMutex[i][22], INFINITE);
+	proxyList[i]->Text = good->Text;
+	ReleaseMutex(hMutex[i][22]);
+	int n = good->Count;
+	delete lines;
+	delete good;
+	return n;
+}
+
+// 1.0.9: the account list without empty lines (an empty line meant "no
+// accounts left" and stopped the threads one by one).
+String CleanLines(const String &text) {
+	TStringList *lines = new TStringList;
+	lines->Text = text;
+	for (int k = lines->Count - 1; k >= 0; k--)
+		if (lines->Strings[k].Trim().IsEmpty())
+			lines->Delete(k);
+		else
+			lines->Strings[k] = lines->Strings[k].Trim();
+	String out = lines->Text;
+	delete lines;
+	return out;
+}
+
+// 1.0.9: Start/Resume: proxies for the run; false when proxies were asked for
+// and none is usable (the run must not go straight from this computer).
+bool PrepareProxies(int i) {
+	String problem;
+	int n = LoadProxies(i, problem);
+	bool asked = ProxiesAskedFor();
+	if (!problem.IsEmpty())
+		LogEvent(i, sendlog::KWarn, 0, "", "", "", "", "", problem);
+	if (asked && n == 0) {
+		LogEvent(i, sendlog::KError, 0, "", "", "", "", "",
+			tr("Нет ни одного рабочего прокси: рассылка не запущена."));
+		return false;
+	}
+	if (!asked && Form1->ComboBox22->ItemIndex != 0)
+		LogEvent(i, sendlog::KWarn, 0, "", "", "", "", "",
+			tr("Прокси не заданы: письма уходят напрямую с этого компьютера."));
+	else if (n > 0 && asked)
+		LogEvent(i, sendlog::KInfo, 0, "", "", "", "", "",
+			tr("Прокси в работе:") + " " + IntToStr(n));
+	return true;
 }
 
 int StartBigThread(int company, int index, int count, ThreadData * td) {
@@ -3442,8 +3706,10 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		globalTd[i][h] = new ThreadData();
 		td = globalTd[i][h];
 		td->keepUserMacros = Form1->Preview; // 3.8: a preview changes no files
-		if (h == 0)
+		if (h == 0) {
 			LoadDkimKeys(i); // DKIM keys are re-read on every campaign start
+			LogOnceReset(i);
+		}
 		if (Form1->ComboBox22->ItemIndex == 0) {
 			td->UseAuth = true;
 			td->UseProxy = Form1->CheckBox14->Checked;
@@ -3452,6 +3718,7 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			td->UseAuth = false;
 			td->UseProxy = true;
 		}
+		td->proxyRequired = td->UseProxy && ProxiesAskedFor();
 		// The "sound" check box is no longer on the form; keep the saved value.
 		td->sound = Form1->ini->ReadBool("CheckBox", "4", false);
 		td->socksResolver = Form1->CheckBox10->Checked;
@@ -3476,10 +3743,12 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		try {
 			SMTPServers->LoadFromFile(ExtractFileDir(ParamStr(0)) +
 				"\\SMTPServers.txt");
-			for (int g = 0; g < SMTPServers->Count; g++) {
+			int servers = std::min(SMTPServers->Count, 1000); // 1.0.9
+			ListCut(i, h, SMTPServers->Count, 1000, tr("SMTP-серверов"));
+			for (int g = 0; g < servers; g++) {
 				td->smtpServers[g] = SMTPServers->operator[](g);
 			};
-			td->smtpServersCount = SMTPServers->Count;
+			td->smtpServersCount = servers;
 		}
 		catch (...) {
 			SMTPServers->Clear();
@@ -3492,7 +3761,8 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		if (Form1->Ini->ReadBool("Form22", "CheckBox1", false) == true) {
 			td->sendTestUser = true;
 			td->countTestUser = 0;
-			for (int o = 0; o < Form1->ComboBox4->Items->Count; o++) {
+			ListCut(i, h, Form1->ComboBox4->Items->Count, 100, tr("тестовых ящиков"));
+			for (int o = 0; o < Form1->ComboBox4->Items->Count && o < 100; o++) {
 				td->testUsers[o] = Form1->ComboBox4->Items->operator[](o);
 				td->countTestUser++;
 			};
@@ -3603,8 +3873,11 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		// Имя получателя
 		if (Form1->CheckBox1->Checked == true) {
 			td->tHeaderSettings.tRandomFromName = true;
-			td->tHeaderSettings.tCountFromName = Form1->ComboBox1->Items->Count;
-			for (int z = 0; z < Form1->ComboBox1->Items->Count; z++) {
+			// 1.0.9: the arrays hold 1000 (more wrote past them)
+			td->tHeaderSettings.tCountFromName =
+				std::min(Form1->ComboBox1->Items->Count, 1000);
+			ListCut(i, h, Form1->ComboBox1->Items->Count, 1000, tr("имён отправителя"));
+			for (int z = 0; z < td->tHeaderSettings.tCountFromName; z++) {
 				td->tHeaderSettings.tFromName[z] =
 					Form1->ComboBox1->Items->operator[](z);
 			};
@@ -3620,8 +3893,9 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		if (Form1->CheckBox2->Checked == true) {
 			td->tHeaderSettings.tRandomFromAddress = true;
 			td->tHeaderSettings.tCountFromAddress =
-				Form1->ComboBox2->Items->Count;
-			for (int z = 0; z < Form1->ComboBox2->Items->Count; z++) {
+				std::min(Form1->ComboBox2->Items->Count, 1000);
+			ListCut(i, h, Form1->ComboBox2->Items->Count, 1000, tr("адресов отправителя"));
+			for (int z = 0; z < td->tHeaderSettings.tCountFromAddress; z++) {
 				td->tHeaderSettings.tFromAddress[z] =
 					Form1->ComboBox2->Items->operator[](z);
 			};
@@ -3636,8 +3910,10 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		// Тема
 		if (Form1->CheckBox3->Checked == true) {
 			td->tHeaderSettings.tRandomSubject = true;
-			td->tHeaderSettings.tCountSubject = Form1->ComboBox3->Items->Count;
-			for (int z = 0; z < Form1->ComboBox3->Items->Count; z++) {
+			td->tHeaderSettings.tCountSubject =
+				std::min(Form1->ComboBox3->Items->Count, 1000);
+			ListCut(i, h, Form1->ComboBox3->Items->Count, 1000, tr("тем"));
+			for (int z = 0; z < td->tHeaderSettings.tCountSubject; z++) {
 				td->tHeaderSettings.tSubject[z] =
 					Form1->ComboBox3->Items->operator[](z);
 			};
@@ -3794,7 +4070,7 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			catch (...) {
 				WaitForSingleObject(hMutex[200][0], INFINITE);
 				try {
-					Form1->Memo1->Lines->Append(tr("Ошибка в создании потока"));
+					LogProgram(tr("Ошибка в создании потока"));
 				}
 				catch (...) {
 					//
@@ -3808,7 +4084,7 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции StartThread"));
+			LogProgram(tr("Ошибка в функции StartThread"));
 		}
 		catch (...) {
 			//
@@ -3858,7 +4134,6 @@ __fastcall TForm1::TForm1(TComponent* Owner) : TForm(Owner) {
 	delete SMTPServers;
 	invalidAccounts = new TStringList;
 	for (int i = 0; i < 200; i++) {
-		Logs[i] = new TStringList;
 		SaveSendedList[i] = new TStringList;
 		FullBase[i] = new TStringList;
 		ErrorFilterList[i] = new TStringList;
@@ -3904,7 +4179,7 @@ int TForm1::MyDeleteDir(String dir) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции MyDeleteDir"));
+			LogProgram(tr("Ошибка в функции MyDeleteDir"));
 		}
 		catch (...) {
 			//
@@ -3971,7 +4246,7 @@ int TForm1::MyCopyFiles(String dir1, String dir2) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции MyCopyFiles"));
+			LogProgram(tr("Ошибка в функции MyCopyFiles"));
 		}
 		catch (...) {
 			//
@@ -3993,7 +4268,7 @@ int TForm1::DeleteCategories(int i) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции DeleteCategories"));
+			LogProgram(tr("Ошибка в функции DeleteCategories"));
 		}
 		catch (...) {
 			//
@@ -4019,7 +4294,7 @@ int TForm1::InsertCategories(int i, String text) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции InsertCategories"));
+			LogProgram(tr("Ошибка в функции InsertCategories"));
 		}
 		catch (...) {
 			//
@@ -4064,6 +4339,37 @@ int TForm1::LoadCategories() {
 	return 0;
 }
 
+// Lines of a file (UTF-16 or ANSI; the count of line breaks, a last line
+// without one counts too); 0 when there is no file.
+int CountFileLines(const String &path) {
+	FILE *f = _wfopen(path.c_str(), L"rb");
+	if (!f)
+		return 0;
+	int lines = 0;
+	bool tail = false, wide = false;
+	unsigned char buf[65536];
+	size_t n, total = 0;
+	while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+		size_t k = 0;
+		if (total == 0 && n >= 2 && buf[0] == 0xFF && buf[1] == 0xFE) {
+			wide = true;
+			k = 2;
+		}
+		for (; k < n; k++) {
+			if (buf[k] == '\n') {
+				lines++;
+				tail = false;
+			}
+			else if (buf[k] != '\r' && buf[k] != 0)
+				tail = true;
+		}
+		total += n;
+	}
+	fclose(f);
+	(void)wide;
+	return lines + (tail ? 1 : 0);
+}
+
 int TForm1::LoadFilters(int i) {
 	try {
 		StringGrid2->RowCount = 1;
@@ -4086,25 +4392,13 @@ int TForm1::LoadFilters(int i) {
 				else {
 					StringGrid2->Cells[0][StringGrid2->RowCount - 1] =
 						Search.Name.SubString(1, Search.Name.Length() - 4);
-					int countStrings = 0;
-					char * path =
-						AnsiString(ExtractFileDir(ParamStr(0)) +
+					// 1.0.9: the path lived only during the statement (a dangling
+					// pointer), and a non-ANSI name could not be opened
+					StringGrid2->Cells[1][StringGrid2->RowCount - 1] =
+						IntToStr(CountFileLines(ExtractFileDir(ParamStr(0)) +
 						"\\Categories\\" + companies[i] + "\\Filters\\" +
 						StringGrid2->Cells[0][StringGrid2->RowCount - 1] +
-						"\\Users.txt").c_str();
-					std::ifstream f(path, std::ios::in | std::ios::binary);
-					std::string s;
-					String S;
-					if (!f) {
-						StringGrid2->Cells[1][StringGrid2->RowCount - 1] = "0";
-					}
-					else {
-						while (getline(f, s)) {
-							countStrings++;
-						};
-						StringGrid2->Cells[1][StringGrid2->RowCount - 1] =
-							IntToStr(countStrings);
-					};
+						"\\Users.txt"));
 					StringGrid2->RowCount++;
 				};
 			}
@@ -4138,11 +4432,18 @@ int TForm1::LoadFilters(int i) {
 		StringGrid2->Cells[1][StringGrid2->RowCount - 1] =
 			IntToStr(temp->Count);
 		delete temp;
+		if (logPage && i == nowIndexCompany) {
+			TStringList *names = new TStringList;
+			for (int r = 0; r < StringGrid2->RowCount; r++)
+				names->Add(StringGrid2->Cells[0][r]);
+			logPage->SetBuckets(names);
+			delete names;
+		}
 	}
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции LoadFilters"));
+			LogProgram(tr("Ошибка в функции LoadFilters"));
 		}
 		catch (...) {
 			//
@@ -4323,7 +4624,7 @@ int TForm1::LoadBases(int i) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции LoadBases"));
+			LogProgram(tr("Ошибка в функции LoadBases"));
 		}
 		catch (...) {
 			//
@@ -4396,7 +4697,7 @@ int LoadDateBase(int i) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции LoadDateBases"));
+			LogProgram(tr("Ошибка в функции LoadDateBases"));
 		}
 		catch (...) {
 			//
@@ -4490,7 +4791,6 @@ int TForm1::LoadVCL(int i) {
 		CheckBox14->Checked = Ini->ReadBool("CheckBox", "14", false);
 		CheckBox15->Checked = Ini->ReadBool("CheckBox", "15", false);
 		CheckBox21->Checked = Ini->ReadBool("CheckBox", "21", false);
-		CheckBox24->Checked = Ini->ReadBool("CheckBox", "24", true);
 		CheckBox25->Checked = Ini->ReadBool("CheckBox", "25", false);
 		WaitForSingleObject(hMutex[i][25], INFINITE);
 		Form1->sleepInThreadTime[i] = Ini->ReadInteger("sleep", "InThread", 0);
@@ -4613,7 +4913,7 @@ int TForm1::LoadVCL(int i) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции LoadVCL"));
+			LogProgram(tr("Ошибка в функции LoadVCL"));
 		}
 		catch (...) {
 			//
@@ -4662,7 +4962,7 @@ int TForm1::ClearCategories() {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции ClearCategories"));
+			LogProgram(tr("Ошибка в функции ClearCategories"));
 		}
 		catch (...) {
 			//
@@ -4705,7 +5005,7 @@ int TForm1::LoadListView() {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в функции LoadListView"));
+			LogProgram(tr("Ошибка в функции LoadListView"));
 		}
 		catch (...) {
 			//
@@ -4831,6 +5131,13 @@ int TForm1::ClearCompanies() {
 
 int TForm1::CategoriesToCompanies() // Вылавливаем кампании из категорий
 {
+	// 1.0.9: the logs are kept by the campaign number, which may change now:
+	// write them to their files and start empty (no other campaign's history)
+	if (logPage) {
+		logPage->WriteFiles();
+		for (int c = 0; c < 200; c++)
+			CampaignLog(c).Clear();
+	}
 	String temp1;
 	String temp = "-+-";
 	String temp2;
@@ -4861,6 +5168,8 @@ int TForm1::CategoriesToCompanies() // Вылавливаем кампании �
 		WaitForSingleObject(hMutex[200][47], INFINITE);
 		IndexCompanyLogs = nowIndexCompany;
 		ReleaseMutex(hMutex[200][47]);
+		if (logPage)
+			logPage->ShowCampaign(nowIndexCompany);
 	}
 	return 0;
 }
@@ -4988,6 +5297,8 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	WaitForSingleObject(hMutex[200][47], INFINITE);
 	IndexCompanyLogs = nowIndexCompany;
 	ReleaseMutex(hMutex[200][47]);
+	if (logPage)
+		logPage->ShowCampaign(nowIndexCompany);
 	// Грузим категории и компании
 	countCategories = 0;
 	countCompanies = 0;
@@ -5058,6 +5369,17 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	// 3.7: the campaign SMTP dialog tab gets the HELO name; the EHLO/HELO
 	// choice is now a step of the dialog.
 	smtpDialogPage = new TSmtpDialogPage(this, PageControl1, Label7, Edit5);
+	AppVersion(); // read once here, before any thread asks
+	// 1.0.9: the right-click menu of macros and their highlight.
+	macroEdit = new TMacroEdit(this);
+	macroEdit->Attach(SynEdit1, 0);
+	macroEdit->Attach(SynEdit2, 1);
+	// 1.0.9: the "Log" tab: filters and a list over the structured log.
+	logPage = new TLogPage(this, Panel17, Panel18);
+	logPage->FollowBox->Parent = GroupBox18;
+	logPage->FollowBox->SetBounds(12, 62, 200, 17);
+	logPage->RefreshTexts();
+	logPage->ShowCampaign(nowIndexCompany);
 	// 3.8: Ctrl+Space lists the macros of the catalog, in the header too.
 	{
 		std::vector<macrocat::Completion> list = macrocat::Completions();
@@ -5081,22 +5403,54 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
+// 1.0.9: a notice of the new checks: a window, or (for /uishots) a warning
+// line in the log of the campaign on screen.
+void Notice(const String &text) {
+	if (g_quietMessages)
+		LogEvent(Form1->nowIndexCompany >= 0 ? Form1->nowIndexCompany : 200,
+			sendlog::KWarn, 0, "", "", "", "", "", "[notice] " + text);
+	else
+		ShowMessage(text);
+}
+
+// 1.0.9: categories and campaigns are numbered by their place in the tree,
+// and the threads keep that number: no changes while a run is on.
+bool TreeLocked() {
+	if (!Form1->MailingRunning())
+		return false;
+	Notice(tr("Во время рассылки кампании и категории менять нельзя: остановите рассылку и дождитесь конца потоков."));
+	return true;
+}
+
+void __fastcall TForm1::TreeView1Editing(TObject *Sender, TTreeNode *Node,
+	bool &AllowEdit) {
+	AllowEdit = !TreeLocked(); // 1.0.9: a rename moves the campaign folder
+}
+
 void __fastcall TForm1::N3Click(TObject *Sender) {
+	if (TreeLocked())
+		return;
 	Form2->Show();
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::N4Click(TObject *Sender) {
+	if (TreeLocked())
+		return;
 	Form3->Show();
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::N5Click(TObject *Sender) {
+	if (TreeLocked())
+		return;
 	Form4->Show();
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::N6Click(TObject *Sender) {
+	if (TreeLocked())
+		return;
 	Form5->Show();
 }
 // ---------------------------------------------------------------------------
@@ -5168,6 +5522,8 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 			WaitForSingleObject(hMutex[200][47], INFINITE);
 			IndexCompanyLogs = nowIndexCompany;
 			ReleaseMutex(hMutex[200][47]);
+			if (logPage)
+				logPage->ShowCampaign(nowIndexCompany);
 			Form1->Caption = "RDM " + companies[i];
 			// Ensure company subdirectories exist
 			String compDir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" + companies[i];
@@ -5186,7 +5542,6 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 				smtpDialogPage->Load();
 			if (Form10 && Form10->Visible)
 				Form10->CampaignChanged();
-			// Memo1->Clear();
 			// ReleaseMutex(hMutex[0]);
 			break;
 		};
@@ -5341,13 +5696,18 @@ void __fastcall TForm1::RadioButton4Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton19Click(TObject *Sender) {
+	// 1.0.9: exact lines, from the end (a forward Delete skipped the next
+	// line, and Pos matched a part of another account)
 	WaitForSingleObject(hMutex[200][48], INFINITE);
-	for (int a = 0; a < RichEdit5->Lines->Count; a++) {
-		if (invalidAccounts->Text.Pos(RichEdit5->Lines->operator[](a)) > 0) {
-			RichEdit5->Lines->Delete(a);
-		}
-	}
+	std::set<String> bad;
+	for (int a = 0; a < invalidAccounts->Count; a++)
+		bad.insert(invalidAccounts->Strings[a].Trim());
 	ReleaseMutex(hMutex[200][48]);
+	RichEdit5->Lines->BeginUpdate();
+	for (int a = RichEdit5->Lines->Count - 1; a >= 0; a--)
+		if (bad.count(RichEdit5->Lines->Strings[a].Trim()))
+			RichEdit5->Lines->Delete(a);
+	RichEdit5->Lines->EndUpdate();
 }
 // ---------------------------------------------------------------------------
 
@@ -5427,22 +5787,22 @@ void __fastcall TForm1::SpeedButton29Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton30Click(TObject *Sender) {
-	SaveDialog1->FileName = ExtractFileDir(ParamStr(0)) + "\\Logs.txt";
+	SaveDialog1->FileName = ExtractFileDir(ParamStr(0)) + "\\" +
+		(nowIndexCompany >= 0 ? companies[nowIndexCompany] : String("RDM")) +
+		" log.tsv";
 	SaveDialog1->Execute();
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SaveDialog1CanClose(TObject *Sender, bool &CanClose) {
-	WaitForSingleObject(hMutex[200][0], INFINITE);
-	Memo1->Lines->SaveToFile(SaveDialog1->FileName);
-	ReleaseMutex(hMutex[200][0]);
+	if (logPage)
+		logPage->SaveShown(SaveDialog1->FileName);
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton31Click(TObject *Sender) {
-	WaitForSingleObject(hMutex[200][0], INFINITE);
-	Memo1->Clear();
-	ReleaseMutex(hMutex[200][0]);
+	if (logPage)
+		logPage->ClearCampaign();
 }
 // ---------------------------------------------------------------------------
 
@@ -5454,13 +5814,43 @@ void __fastcall TForm1::FormClose(TObject *Sender, TCloseAction &Action) {
 	// 3.8: "save" was answered but the user macro could not be saved: stay open
 	if (Form10 && !Form10->UserBeforeSwitch(false))
 		Action = caNone;
+	if (Action == caNone)
+		return;
+	// 1.0.9: a run is on: ask (/uishots: yes), stop it, give the threads 15 s
+	// to finish their letters, then keep what was sent (else "Resume" sends it
+	// again)
+	if (MailingRunning()) {
+		if (!g_noExitQuestion && MessageDlg(tr("Идёт рассылка. Остановить её и выйти?"),
+			mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) != mrYes) {
+			Action = caNone;
+			return;
+		}
+		for (int i = 0; i < 200; i++)
+			if (StatCompany[i].StartCompany)
+				ShowButtons(false, false, i, 0);
+		for (int t = 0; t < 150 && MailingRunning(); t++) {
+			Application->ProcessMessages();
+			::Sleep(100);
+		}
+	}
+	for (int i = 0; i < countCompanies && i < 200; i++)
+		FlushSent(i);
+	if (logPage)
+		logPage->WriteFiles();
 	// RDM closes with the Macros window open: keep its place
-	if (Action != caNone && Form10 && Form10->Visible)
+	if (Form10 && Form10->Visible)
 		Form10->SavePlace();
+	// a thread still in a letter after 15 s must not outlive the forms: the
+	// process ends here (its letter may go again on "Resume")
+	if (MailingRunning())
+		ExitProcess(0);
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
+	// 1.0.9: not while "Start" launches threads (it turned them into tests)
+	if (g_starting)
+		return;
 	if (nowIndexCompany >= 0) {
 		if (!CheckOrWarn(sendlogic::KindTest))
 			return;
@@ -5519,7 +5909,10 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 			if (indexCompany >= 0) {
 				try {
 					TStringList *temp = new TStringList;
-					for (int i = 0; i < Form1->StringGrid2->RowCount; i++) {
+					if (Form1->StringGrid2->RowCount > 50)
+						LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+							tr("Используются первые") + " 50 " + tr("фильтров") + ".");
+					for (int i = 0; i < Form1->StringGrid2->RowCount && i < 50; i++) { // 1.0.9: Filters[50][100]
 						if (Form1->StringGrid2->Cells[0][i].Compare("Others")
 							!= 0) {
 							filtersName[i] = StringGrid2->Cells[0][i];
@@ -5528,7 +5921,11 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 								"\\Categories\\" + companies[indexCompany] +
 								"\\Filters\\" + StringGrid2->Cells[0][i] +
 								".txt");
-							for (int x = 0; x < temp->Count; x++) {
+							if (temp->Count > 100)
+								LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+									tr("Используются первые") + " 100 " + tr("масок фильтра") + " " +
+									StringGrid2->Cells[0][i] + ".");
+							for (int x = 0; x < temp->Count && x < 100; x++) {
 								Filters[i][x] = temp->operator[](x);
 								countInFilter[i]++;
 							};
@@ -5553,27 +5950,33 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 				catch (...) {
 					error += tr("Не удалось загрузить фильтры\n");
 				}
-				WaitForSingleObject(hMutex[indexCompany][22], INFINITE);
-				if (Form1->CheckBox25->Checked == true) {
-					TStringList *tempGetProxy = new TStringList;
-					tempGetProxy->Text = GetProxy(Form1->Edit60->Text);
-					proxyList[indexCompany]->Text = tempGetProxy->Text;
-					delete tempGetProxy;
+				// 1.0.9: a running campaign keeps its lists (a "Test" replaced
+				// them and brought back the accounts a filter had removed)
+				if (!CampaignBusy(indexCompany)) {
+					String problem;
+					int proxies = LoadProxies(indexCompany, problem);
+					if (!problem.IsEmpty())
+						LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "",
+							"", problem);
+					// 1.0.9 (final review C1): proxies asked for, none works: no
+					// test from this computer's address
+					if (ProxiesAskedFor() && proxies == 0) {
+						String no = tr("Нет ни одного рабочего прокси: тест не отправлен.");
+						LogEvent(indexCompany, sendlog::KError, 0, "", "", "", "", "",
+							no);
+						error += no + "\n";
+					}
+					WaitForSingleObject(hMutex[indexCompany][21], INFINITE);
+					authList[indexCompany]->Text = CleanLines(Form1->RichEdit5->Text);
+					ReleaseMutex(hMutex[indexCompany][21]);
 				}
-				else {
-					proxyList[indexCompany]->Text = Form1->RichEdit4->Text;
-				};
-				ReleaseMutex(hMutex[indexCompany][22]);
-				WaitForSingleObject(hMutex[indexCompany][21], INFINITE);
-				authList[indexCompany]->Text = Form1->RichEdit5->Text;
-				ReleaseMutex(hMutex[indexCompany][21]);
 				if (error.Length() < 1) {
 					StartThread(indexCompany, 0, 1, Filters, countFilters,
 						countInFilter, filtersName, filtersOptions, "", Data);
 					// SpeedButton12->Enabled = false;
 				}
 				else {
-					ShowMessage(error);
+					Notice(error.TrimRight());
 				};
 			};
 			TreeView1->Enabled = true;
@@ -5688,9 +6091,28 @@ String Base64Replace(String text) {
 }
 
 void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
+	// 1.0.9 (final review): from the first line, so a queued "Test" or
+	// "Preview" click cannot run while this handler pumps messages
+	if (g_starting)
+		return;
+	StartingFlag starting;
 	// 3.7: check first, before the sent list and the log are cleared.
 	if (nowIndexCompany < 0 || !CheckOrWarn(sendlogic::KindStart))
 		return;
+	// 1.0.9: the threads of the last run first finish their letters
+	if (CampaignBusy(nowIndexCompany)) {
+		Notice(tr("Дождитесь, пока закончат потоки прошлого запуска."));
+		return;
+	}
+	if (Ini->ReadBool("Form12", "CheckBox6", false) == true) {
+		CampaignLog(nowIndexCompany).Clear(); // "clear the log at start"
+		if (logPage)
+			logPage->ShowCampaign(nowIndexCompany);
+	}
+	if (!PrepareProxies(nowIndexCompany)) {
+		Notice(tr("Нет ни одного рабочего прокси: рассылка не запущена. Проверьте список прокси или адрес списка."));
+		return;
+	}
 	int tempFind;
 	DataFromServer Data;
 	Data.Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
@@ -5708,29 +6130,21 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 		globalIndexProxy[indexCompany] = 0;
 		globalIndexFullBase[indexCompany] = 0;
 		if (good == true) {
+			// 1.0.9: the proxies were loaded and checked first (PrepareProxies)
 			WaitForSingleObject(hMutex[indexCompany][22], INFINITE);
-			if (Form1->CheckBox25->Checked == true) {
-				TStringList *tempGetProxy = new TStringList;
-				tempGetProxy->Text = GetProxy(Form1->Edit60->Text);
-				proxyList[indexCompany]->Text = tempGetProxy->Text;
-				delete tempGetProxy;
-			}
-			else {
-				proxyList[indexCompany]->Text = Form1->RichEdit4->Text;
-			};
 			if (Ini->ReadBool("Form12", "CheckBox2", false) == true) {
 				for (int h = 0; h < proxyList[indexCompany]->Count; h++) {
 					proxyList[indexCompany]->Exchange(h,
-						rand() % proxyList[indexCompany]->Count);
+						RandIndex(proxyList[indexCompany]->Count));
 				}
 			}
 			ReleaseMutex(hMutex[indexCompany][22]);
 			WaitForSingleObject(hMutex[indexCompany][21], INFINITE);
-			authList[indexCompany]->Text = Form1->RichEdit5->Text;
+			authList[indexCompany]->Text = CleanLines(Form1->RichEdit5->Text);
 			if (Ini->ReadBool("Form12", "CheckBox1", false) == true) {
 				for (int h = 0; h < authList[indexCompany]->Count; h++) {
 					authList[indexCompany]->Exchange(h,
-						rand() % authList[indexCompany]->Count);
+						RandIndex(authList[indexCompany]->Count));
 				}
 			}
 			ReleaseMutex(hMutex[indexCompany][21]);
@@ -5795,13 +6209,13 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 					}
 					ReleaseMutex(hMutex[indexCompany][45]);
 
-					TStringList *delList = new TStringList;
-					delList->SaveToFile(ExtractFileDir(ParamStr(0)) +
-						"\\Categories\\" + companies[indexCompany] +
-						"\\Logs.txt");
-					delete delList;
 					if (Ini->ReadBool("Form12", "CheckBox4", false) == true) {
 						SpeedButton19Click(Form1);
+						// 1.0.9: the list was read before: read it again
+						WaitForSingleObject(hMutex[indexCompany][21], INFINITE);
+						authList[indexCompany]->Text =
+							CleanLines(Form1->RichEdit5->Text);
+						ReleaseMutex(hMutex[indexCompany][21]);
 					}
 					if (Form1->Ini->ReadBool("Form12", "CheckBox3",
 						false) == true) {
@@ -5825,10 +6239,6 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 							Form1->Ini->ReadInteger("Form12",
 						"ComboBox1", 0) + 1;
 						SpeedButton17Click(Form1);
-					}
-					if (Form1->Ini->ReadBool("Form12", "CheckBox6",
-						false) == true) {
-						SpeedButton31Click(Form1);
 					}
 					// загрузка пользовательских макросов
 					if (Ini->ReadBool("Form10", "CheckBox1", false) == true) {
@@ -5911,8 +6321,11 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 						ReleaseMutex(hMutex[indexCompany][9]);
 						try {
 							TStringList *temp = new TStringList;
-							for (int i = 0;
-							i < Form1->StringGrid2->RowCount; i++) {
+							if (Form1->StringGrid2->RowCount > 50)
+								LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+									tr("Используются первые") + " 50 " + tr("фильтров") + ".");
+							for (int i = 0; i < Form1->StringGrid2->RowCount &&
+							i < 50; i++) { // 1.0.9: Filters[50][100]
 								if (StringGrid2->Cells[0][i].Compare("Others")
 									!= 0) {
 									filtersName[i] = StringGrid2->Cells[0][i];
@@ -5923,7 +6336,11 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 										companies[indexCompany] +
 										"\\Filters\\" +
 										StringGrid2->Cells[0][i] + ".txt");
-									for (int x = 0; x < temp->Count; x++) {
+									if (temp->Count > 100)
+										LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+											tr("Используются первые") + " 100 " + tr("масок фильтра") + " " +
+											StringGrid2->Cells[0][i] + ".");
+									for (int x = 0; x < temp->Count && x < 100; x++) {
 										Filters[i][x] = temp->operator[](x);
 										countInFilter[i]++;
 									};
@@ -5978,14 +6395,14 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 								countThread;
 							Form1->LiveThreadsInCompany[indexCompany] = 0;
 							ReleaseMutex(hMutex[indexCompany][2]);
-							WaitForSingleObject(hMutex[indexCompany][17],
-								INFINITE);
-							Form1->Logs[indexCompany]->Clear();
-							ReleaseMutex(hMutex[indexCompany][17]);
 
 							if (good == true) {
 
 								ShowButtons(true, false, indexCompany, 0);
+								LogEvent(indexCompany, sendlog::KInfo, 0, "", "", "", "",
+									"", "RDM " + AppVersion() + ": " +
+									tr("старт рассылки, потоков:") + " " +
+									IntToStr(countThread));
 								int indexProxy = 0;
 								WaitForSingleObject(hMutex[indexCompany][1],
 									INFINITE);
@@ -6061,6 +6478,8 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
+	if (g_starting) // 1.0.9: as "Test"
+		return;
 	if (nowIndexCompany >= 0) {
 		if (!CheckOrWarn(sendlogic::KindPreview))
 			return;
@@ -6225,14 +6644,30 @@ void __fastcall TForm1::SpeedButton14Click(TObject *Sender) {
 void __fastcall TForm1::SpeedButton11Click(TObject *Sender) {
 	if (nowIndexCompany >= 0) {
 		ShowButtons(false, false, nowIndexCompany, 0);
+		LogEvent(nowIndexCompany, sendlog::KInfo, 0, "", "", "", "", "",
+			tr("Стоп: потоки допишут начатые письма и закончат."));
 	};
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
+	// 1.0.9 (final review): from the first line, so a queued "Test" or
+	// "Preview" click cannot run while this handler pumps messages
+	if (g_starting)
+		return;
+	StartingFlag starting;
 	// 3.7: check first, before the sent list and the log are cleared.
 	if (nowIndexCompany < 0 || !CheckOrWarn(sendlogic::KindStart))
 		return;
+	// 1.0.9: as "Start"
+	if (CampaignBusy(nowIndexCompany)) {
+		Notice(tr("Дождитесь, пока закончат потоки прошлого запуска."));
+		return;
+	}
+	if (!PrepareProxies(nowIndexCompany)) {
+		Notice(tr("Нет ни одного рабочего прокси: рассылка не запущена. Проверьте список прокси или адрес списка."));
+		return;
+	}
 	int tempFind;
 	DataFromServer Data;
 	Data.Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
@@ -6307,19 +6742,11 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 						FindClose(Search);
 					};
 				}
+				// 1.0.9: the proxies were loaded and checked first (PrepareProxies)
 				WaitForSingleObject(hMutex[indexCompany][22], INFINITE);
-				if (Form1->CheckBox25->Checked == true) {
-					TStringList *tempGetProxy = new TStringList;
-					tempGetProxy->Text = GetProxy(Form1->Edit60->Text);
-					proxyList[indexCompany]->Text = tempGetProxy->Text;
-					delete tempGetProxy;
-				}
-				else {
-					proxyList[indexCompany]->Text = Form1->RichEdit4->Text;
-				};
 				ReleaseMutex(hMutex[indexCompany][22]);
 				WaitForSingleObject(hMutex[indexCompany][21], INFINITE);
-				authList[indexCompany]->Text = Form1->RichEdit5->Text;
+				authList[indexCompany]->Text = CleanLines(Form1->RichEdit5->Text);
 				ReleaseMutex(hMutex[indexCompany][21]);
 				WaitForSingleObject(hMutex[indexCompany][25], INFINITE);
 				Form1->sleepInThread[indexCompany] = false;
@@ -6335,6 +6762,9 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 					//
 				}
 				ReleaseMutex(hMutex[200][14]);
+				// 1.0.9: the last 10 s of sent addresses are still in memory:
+				// into the file first, or "Resume" sends them again
+				FlushSent(indexCompany);
 				TStringList *sended = new TStringList;
 				try {
 					sended->LoadFromFile(ExtractFileDir(ParamStr(0)) +
@@ -6346,9 +6776,6 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 						"\\Categories\\" + Form1->companies[indexCompany] +
 						"\\SaveSended.txt");
 				}
-				WaitForSingleObject(hMutex[indexCompany][11], INFINITE);
-				Form1->SaveSendedList[indexCompany]->Clear();
-				ReleaseMutex(hMutex[indexCompany][11]);
 				Preview = false;
 				Test = false;
 				int countThread;
@@ -6394,7 +6821,10 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 					ReleaseMutex(hMutex[indexCompany][9]);
 					try {
 						TStringList *temp = new TStringList;
-						for (int i = 0; i < Form1->StringGrid2->RowCount; i++) {
+						if (Form1->StringGrid2->RowCount > 50)
+							LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+								tr("Используются первые") + " 50 " + tr("фильтров") + ".");
+						for (int i = 0; i < Form1->StringGrid2->RowCount && i < 50; i++) { // 1.0.9: Filters[50][100]
 							if (StringGrid2->Cells[0][i].Compare("Others") != 0)
 							{
 								filtersName[i] = StringGrid2->Cells[0][i];
@@ -6403,7 +6833,11 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 									"\\Categories\\" + companies[indexCompany] +
 									"\\Filters\\" + StringGrid2->Cells[0][i] +
 									".txt");
-								for (int x = 0; x < temp->Count; x++) {
+								if (temp->Count > 100)
+									LogEvent(indexCompany, sendlog::KWarn, 0, "", "", "", "", "",
+										tr("Используются первые") + " 100 " + tr("масок фильтра") + " " +
+										StringGrid2->Cells[0][i] + ".");
+								for (int x = 0; x < temp->Count && x < 100; x++) {
 									Filters[i][x] = temp->operator[](x);
 									countInFilter[i]++;
 								};
@@ -6460,6 +6894,10 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 						if (good == true) {
 
 							ShowButtons(true, false, indexCompany, 0);
+							LogEvent(indexCompany, sendlog::KInfo, 0, "", "", "", "",
+								"", "RDM " + AppVersion() + ": " +
+								tr("рассылка продолжена, потоков:") + " " +
+								IntToStr(countThread));
 							int indexProxy = 0;
 							WaitForSingleObject(hMutex[indexCompany][1],
 								INFINITE);
@@ -6535,29 +6973,31 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 	// CheckRemoteDebuggerPresent(GetCurrentProcess(),&mb);
 	// if (mb)  Close();
 	try {
-		if (nowIndexCompany >= 0) {
-			String norn = "";
-			int ind = nowIndexCompany;
-			// Запись логов
-			if (CheckBox24->Checked == true) {
-				WaitForSingleObject(hMutex[ind][17], INFINITE);
-				if (Form1->Logs[ind]->Count > 0) {
-					norn = Form1->Logs[ind]->Text;
-					norn.Delete(norn.Length() - 1, 2);
-					WaitForSingleObject(hMutex[200][0], INFINITE);
-					try {
-						Form1->Memo1->Lines->Append(norn);
-					}
-					catch (...) {
-						//
-					}
-					ReleaseMutex(hMutex[200][0]);
-					Form1->Logs[ind]->Clear();
-				};
-				ReleaseMutex(hMutex[ind][17]);
-			};
-			// Запись логов конец
-		};
+		// 1.0.9: the end of a run in the log (the last thread is gone)
+		static bool wasBusy[200];
+		for (int c = 0; c < countCompanies && c < 200; c++) {
+			bool busy = CampaignBusy(c);
+			if (wasBusy[c] && !busy) {
+				FlushSent(c);
+				int sent, errors;
+				WaitForSingleObject(hMutex[c][1], INFINITE);
+				sent = StatCompany[c].statSendSuccess;
+				errors = StatCompany[c].statSendError;
+				ReleaseMutex(hMutex[c][1]);
+				LogEvent(c, sendlog::KInfo, 0, "", "", "", "", "",
+					tr("Рассылка закончена: отправлено") + " " + IntToStr(sent) +
+					", " + tr("ошибок") + " " + IntToStr(errors) + ".");
+				// the run file ends here: a later "Test" is not part of it
+				if (logPage)
+					logPage->WriteFiles();
+				GeneratedNameLogs[c] = "";
+			}
+			wasBusy[c] = busy;
+		}
+		// 1.0.9: new records into the list, every campaign's into its file
+		if (logPage)
+			logPage->Tick();
+		ApplyPendingStatus();
 		TDateTime endDate;
 		int all, statSelect, statSendSuccess, statSendError, statThreadsCount,
 			statLifeThread[1000];
@@ -6569,7 +7009,8 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 		float allFloat, MilliSecFloat;
 		int speed;
 		String timeOutInTable;
-		int timeOut, statMessageAllTime, left, fullBase;
+		long long timeOut;
+		int statMessageAllTime, left, fullBase;
 		int indexCompany = 0;
 		bool n11check = N11->Checked;
 		for (int a = 0; a < Form1->countCategories; a++) {
@@ -6611,7 +7052,7 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 					timeOutInTable = "0";
 				}
 				else {
-					timeOutInTable = IntToStr(timeOut / all);
+					timeOutInTable = IntToStr((__int64)(timeOut / all));
 					float fStatSendSuccess = statSendSuccess, fAll = all;
 					percent = fStatSendSuccess / fAll * 100;
 				};
@@ -6691,9 +7132,17 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 					indexTimerSpeedMin[indexCompany] = 0;
 				if (indexCompany == nowIndexCompany) {
 					int ind = nowIndexCompany;
-					int row = StringGrid2->Row; // Вернуть указатель на фильтр
-					Form1->LoadFilters(ind); // обновляем фильтр
-					StringGrid2->Row = row; // Возвращаем указатель на фильтр
+					// 1.0.9: the counts are read again when DateTimer wrote new
+					// lines or a filter button changed them (was every second)
+					static int filterTicks = 0;
+					if (g_filtersDirty[ind] || ++filterTicks >= 10) {
+						filterTicks = 0;
+						g_filtersDirty[ind] = false;
+						int row = StringGrid2->Row;
+						Form1->LoadFilters(ind);
+						if (row < StringGrid2->RowCount)
+							StringGrid2->Row = row;
+					}
 					WaitForSingleObject(hMutex[ind][1], INFINITE);
 					if (Form1->StatCompany[ind].StartCompany == false)
 						// Если рассылка не запущена
@@ -6735,10 +7184,10 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 		};
 		ShowProccessTree();
 	}
-	catch (System::Sysutils::Exception * ex) {
+	catch (System::Sysutils::Exception &ex) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в Timer1 ") + ex->Message);
+			LogProgram(tr("Ошибка в Timer1 ") + ex.Message);
 		}
 		catch (...) {
 			//
@@ -6752,22 +7201,16 @@ void __fastcall TForm1::Timer1Timer(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton36Click(TObject *Sender) {
+	if (nowIndexCompany < 0)
+		return;
 	if (MessageDlg(tr("Точно очистить фильтр ") +
 		StringGrid2->Cells[0][StringGrid2->Row] + "?", mtConfirmation,
 		TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
-		TSearchRec Search1;
-		AnsiString Path1 = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		// 1.0.9: only the addresses: Options.txt keeps "delete the account"
+		DeleteFile(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
 			companies[nowIndexCompany] + "\\Filters\\" +
-			StringGrid2->Cells[0][StringGrid2->Row];
-		if (FindFirst(Path1 + "\\*", faAnyFile, Search1) == 0) {
-			do {
-				if (Search1.Name == "." || Search1.Name == "..")
-					continue;
-				DeleteFile(Path1 + "\\" + Search1.Name);
-			}
-			while (FindNext(Search1) == 0);
-			FindClose(Search1);
-		};
+			StringGrid2->Cells[0][StringGrid2->Row] + "\\Users.txt");
+		g_filtersDirty[nowIndexCompany] = true;
 	};
 }
 // ---------------------------------------------------------------------------
@@ -7101,8 +7544,7 @@ void __fastcall TForm1::SpeedButton50Click(TObject *Sender) {
 		catch (...) {
 			WaitForSingleObject(hMutex[200][0], INFINITE);
 			try {
-				Form1->Memo1->Lines->Append
-					(tr("Ошибка в функции LoadDateBases x01"));
+				LogProgram(tr("Ошибка в функции LoadDateBases x01"));
 			}
 			catch (...) {
 				//
@@ -7127,6 +7569,104 @@ void __fastcall TForm1::N7Click(TObject *Sender) {
 
 void __fastcall TForm1::SpeedButton51Click(TObject *Sender) {
 	OpenAllBase->Execute();
+}
+// ---------------------------------------------------------------------------
+
+// 1.0.9: the addresses sent since the last flush into SaveSended.txt by a
+// Unicode path; DateTimer every 10 s, "Resume" and the exit call it first.
+// Kept for the next try when the file cannot be opened.
+void FlushSent(int i) {
+	if (i < 0 || i >= 200 || !Form1->SaveSendedList[i])
+		return;
+	WaitForSingleObject(hMutex[i][11], INFINITE);
+	try {
+		if (Form1->SaveSendedList[i]->Count > 0) {
+			String path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+				Form1->companies[i] + "\\SaveSended.txt";
+			std::string bytes;
+			for (int a = 0; a < Form1->SaveSendedList[i]->Count; a++) {
+				AnsiString line = AnsiString(Form1->SaveSendedList[i]->Strings[a]);
+				bytes.append(line.c_str(), line.Length());
+				bytes += "\n";
+			}
+			FILE *f = _wfopen(path.c_str(), L"ab");
+			if (f) {
+				fwrite(bytes.data(), 1, bytes.size(), f);
+				fclose(f);
+				Form1->SaveSendedList[i]->Clear();
+			}
+		}
+	}
+	catch (...) {
+	}
+	ReleaseMutex(hMutex[i][11]);
+}
+
+// 1.0.9: the replies sorted into filters since the last flush: one write per
+// Users.txt (was one open per line, by an ANSI path); the autostop fires once
+// per batch and says which filter and what it did.
+void FlushFilterHits(int i) {
+	if (i < 0 || i >= 200)
+		return;
+	WaitForSingleObject(hMutex[i][12], INFINITE);
+	try {
+		int count = Form1->ErrorFilterListArrayCount[i];
+		if (count > 10000)
+			count = 10000;
+		if (count > 0) {
+			TStringList *autostop = new TStringList; // line 0 - the number
+			autostop->Text = Form1->FilterOptions[i]->Text;
+			std::map<String, std::string> lines;
+			std::map<String, int> hits;
+			for (int a = 0; a < count; a++) {
+				String line = Form1->ErrorFilterListArray[i][a];
+				int at = line.Pos(" - ");
+				if (at <= 0)
+					continue;
+				String filter = line.SubString(1, at - 1);
+				AnsiString user = AnsiString(line.SubString(at + 3, line.Length()));
+				lines[filter].append(user.c_str(), user.Length());
+				lines[filter] += "\n";
+				for (int k = 1; k < autostop->Count; k++)
+					if (autostop->Strings[k] == filter)
+						hits[filter]++;
+			}
+			Form1->ErrorFilterListArrayCount[i] = 0;
+			String dir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+				Form1->companies[i] + "\\Filters\\";
+			for (std::map<String, std::string>::iterator it = lines.begin();
+				it != lines.end(); ++it) {
+				ForceDirectories(dir + it->first);
+				FILE *f = _wfopen((dir + it->first + "\\Users.txt").c_str(), L"ab");
+				if (f) {
+					fwrite(it->second.data(), 1, it->second.size(), f);
+					fclose(f);
+				}
+			}
+			g_filtersDirty[i] = true;
+			for (std::map<String, int>::iterator it = hits.begin(); it != hits.end();
+				++it) {
+				if (it->second < Form1->MaxCountFilters[i])
+					continue;
+				int time = 0;
+				WaitForSingleObject(hMutex[i][25], INFINITE);
+				time = Form1->sleepInThreadTime[i];
+				ReleaseMutex(hMutex[i][25]);
+				LogEvent(i, sendlog::KWarn, 0, "", "", "", "", it->first,
+					tr("Автостоп по фильтру") + " " + it->first + ": " +
+					IntToStr(it->second) + " " + tr("ответов за 10 с") + ". " +
+					(time > 0 ? tr("Заморозка, мин:") + " " + IntToStr(time) :
+					tr("Рассылка остановлена.")));
+				ShowButtons(false, false, i, time);
+				break;
+			}
+			delete autostop;
+		}
+	}
+	catch (...) {
+		LogProgram(tr("Ошибка в функции FlushFilterHits"));
+	}
+	ReleaseMutex(hMutex[i][12]);
 }
 // ---------------------------------------------------------------------------
 
@@ -7296,99 +7836,8 @@ void __fastcall TForm1::DateTimerTimer(TObject *Sender) {
 			// Form1->ClientDataSet1->Active = false;
 			ReleaseMutex(hMutex[i][8]);
 
-			WaitForSingleObject(hMutex[i][11], INFINITE); // отправленные
-			if (Form1->SaveSendedList[i]->Count > 0) {
-				String tempString;
-				String path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-					Form1->companies[i] + "\\SaveSended.txt";
-				int len;
-				std::ofstream f(AnsiString(path).c_str(), ios::app);
-				if (!f) {
-					//
-				}
-				else {
-					for (int a = 0; a < Form1->SaveSendedList[i]->Count; a++) {
-						tempString = Form1->SaveSendedList[i]->operator[]
-							(a) + "\n";
-						len = tempString.Length();
-						f.write(AnsiString(tempString).c_str(), len);
-					};
-					f.close();
-				};
-
-				Form1->SaveSendedList[i]->Clear();
-			};
-			ReleaseMutex(hMutex[i][11]);
-			WaitForSingleObject(hMutex[i][12], INFINITE); // Фильтры
-
-			if (Form1->ErrorFilterListArrayCount[i] > 0) {
-				TStringList *filtersCount = new TStringList;
-				TStringList *filtersNames = new TStringList;
-				filtersNames->Text = Form1->FilterOptions[i]->Text;
-				for (int k = 1; k < filtersNames->Count; k++) {
-					filtersCount->Append("0");
-				};
-				int findFilter;
-				int count = Form1->ErrorFilterListArrayCount[i];
-				String filter, user, stroka, path;
-				if (DirectoryExists(ExtractFileDir(ParamStr(0)) +
-					"\\Categories\\" + Form1->companies[i] +
-					"\\Filters\\Others") == false) {
-					CreateDir(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-						Form1->companies[i] + "\\Filters\\Others");
-				};
-				int len;
-				for (int a = 0; a < count; a++) {
-					stroka = Form1->ErrorFilterListArray[i][a];
-					filter = stroka.SubString(1, stroka.Pos(" - ") - 1);
-					findFilter = -1;
-					for (int b = 1; b < filtersNames->Count; b++) {
-						if (filtersNames->operator[](b).Compare(filter) == 0) {
-							findFilter = b - 1;
-							break;
-						};
-					};
-					if (findFilter >= 0) {
-						int ghdTemp =
-							StrToInt(filtersCount->operator[](findFilter));
-						filtersCount->Strings[findFilter] =
-							IntToStr(StrToInt(filtersCount->operator[]
-							(findFilter)) + 1);
-						int hgTemp =
-							StrToInt(filtersCount->operator[](findFilter));
-						if (StrToInt(filtersCount->operator[](findFilter)) >=
-							MaxCountFilters[i]) {
-							int time = 0;
-							WaitForSingleObject(hMutex[i][25], INFINITE);
-							time = Form1->sleepInThreadTime[i];
-							ReleaseMutex(hMutex[i][25]);
-							ShowButtons(false, false, i, time);
-						};
-					};
-
-					user = stroka.SubString(stroka.Pos(" - ") + 3,
-						stroka.Length() - stroka.Pos(" - ") - 2);
-					String path =
-						(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-						Form1->companies[i] + "\\Filters\\" + filter +
-						"\\Users.txt");
-					std::ofstream f(AnsiString(path).c_str(), ios::app);
-					if (!f) {
-						//
-					}
-					else {
-						user += "\n";
-						len = user.Length();
-						f.write(AnsiString(user).c_str(), len);
-					};
-					f.close();
-				};
-				Form1->ErrorFilterListArrayCount[i] = 0;
-				delete filtersNames;
-				delete filtersCount;
-			};
-
-			ReleaseMutex(hMutex[i][12]);
+			FlushSent(i);
+			FlushFilterHits(i);
 			WaitForSingleObject(hMutex[i][13], INFINITE); // Инкремент
 			int inc = 0;
 			TStringList *temp = new TStringList;
@@ -7401,8 +7850,7 @@ void __fastcall TForm1::DateTimerTimer(TObject *Sender) {
 			catch (...) {
 				WaitForSingleObject(hMutex[200][0], INFINITE);
 				try {
-					Form1->Memo1->Lines->Append
-						(tr("ошибка загрузки MessageAllTime.txt"));
+					LogProgram(tr("ошибка загрузки MessageAllTime.txt"));
 				}
 				catch (...) {
 					//
@@ -7420,8 +7868,7 @@ void __fastcall TForm1::DateTimerTimer(TObject *Sender) {
 			}
 			catch (...) {
 				try {
-					Form1->Memo1->Lines->Append
-						(tr("ошибка сохранения MessageAllTime.txt"));
+					LogProgram(tr("ошибка сохранения MessageAllTime.txt"));
 				}
 				catch (...) {
 					//
@@ -7434,10 +7881,10 @@ void __fastcall TForm1::DateTimerTimer(TObject *Sender) {
 			ReleaseMutex(hMutex[i][13]);
 		};
 	}
-	catch (System::Sysutils::Exception * ex) {
+	catch (System::Sysutils::Exception &ex) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в DateTimer: ") + ex->Message);
+			LogProgram(tr("Ошибка в DateTimer: ") + ex.Message);
 		}
 		catch (...) {
 			//
@@ -7447,7 +7894,7 @@ void __fastcall TForm1::DateTimerTimer(TObject *Sender) {
 	catch (...) {
 		WaitForSingleObject(hMutex[200][0], INFINITE);
 		try {
-			Form1->Memo1->Lines->Append(tr("Ошибка в DateTimer"));
+			LogProgram(tr("Ошибка в DateTimer"));
 		}
 		catch (...) {
 			//
@@ -7502,6 +7949,9 @@ void __fastcall TForm1::SpeedButton56Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton57Click(TObject *Sender) {
+	if (nowIndexCompany < 0)
+		return;
+	g_filtersDirty[nowIndexCompany] = true;
 	if (MessageDlg(tr("Вы уверены, что хотите очистить все фильтры?"),
 		mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) == mrYes) {
 		for (int i = 0; i < StringGrid2->RowCount; i++) {
@@ -7545,38 +7995,6 @@ void __fastcall TForm1::SpeedButton65Click(TObject *Sender) {
 }
 // ---------------------------------------------------------------------------
 
-void __fastcall TForm1::SpeedButton66Click(TObject *Sender) {
-	// Запись логов
-	WaitForSingleObject(hMutex[nowIndexCompany][17], INFINITE);
-	if (Form1->Logs[nowIndexCompany]->Count > 0) {
-		String tempString;
-		char * path =
-			AnsiString(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
-			Form1->companies[nowIndexCompany] + "\\Log.txt").c_str();
-		std::ofstream f(path, ios::app);
-		if (!f) {
-			//
-		}
-		else {
-			for (int a = 0; a < Form1->Logs[nowIndexCompany]->Count; a++) {
-				tempString = Form1->Logs[nowIndexCompany]->operator[](a) + "\n";
-				f.write(AnsiString(tempString).c_str(), tempString.Length());
-			};
-		};
-		WaitForSingleObject(hMutex[200][0], INFINITE);
-		try {
-			Form1->Memo1->Lines->Append(Form1->Logs[nowIndexCompany]->Text);
-		}
-		catch (...) {
-			//
-		}
-		ReleaseMutex(hMutex[200][0]);
-		Form1->Logs[nowIndexCompany]->Clear();
-	};
-	ReleaseMutex(hMutex[nowIndexCompany][17]);
-	// Запись логов конец
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::IdMessage1InitializeISO
 	(System::WideChar &VHeaderEncoding, UnicodeString &VCharSet) {
@@ -7591,11 +8009,6 @@ void __fastcall TForm1::IdMessage1InitializeISO
 
 
 
-void __fastcall TForm1::CheckBox24Click(TObject *Sender) {
-	if (nowIndexCompany >= 0)
-		Ini->WriteBool("CheckBox", "24", CheckBox24->Checked);
-}
-// ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton74Click(TObject *Sender) {
 	Form23->Show();
@@ -7657,7 +8070,12 @@ void __fastcall TForm1::OpenProxyCanClose(TObject *Sender, bool &CanClose) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton79Click(TObject *Sender) {
-	RichEdit4->Text = GetProxy(Edit60->Text);
+	bool ok = false;
+	String list = GetProxy(Edit60->Text, ok);
+	if (ok) // 1.0.9: an error page is not a list
+		RichEdit4->Text = list;
+	else
+		ShowMessage(tr("Список прокси по адресу не загрузился:") + " " + Edit60->Text);
 }
 // ---------------------------------------------------------------------------
 
@@ -7942,8 +8360,8 @@ void __fastcall TForm1::OpenDialog1CanClose(TObject *Sender, bool &CanClose) {
 		LoadBases(nowIndexCompany);
 		ShowMessage(tr("База добавлена!"));
 	}
-	catch (System::Sysutils::Exception *ex) {
-		ShowMessage(ex->Message);
+	catch (System::Sysutils::Exception &ex) {
+		ShowMessage(ex.Message);
 	}
 }
 
@@ -8099,6 +8517,10 @@ void TForm1::ApplyTheme() {
 		theme::StyleHighlighters(SynHTMLSyn1, SynGeneralSyn1, SynMultiSyn1);
 		theme::StyleEditor(SynEdit1);
 		theme::StyleEditor(SynEdit2);
+		if (macroEdit)
+			macroEdit->ApplyTheme();
+		if (logPage)
+			logPage->ApplyTheme();
 	}
 	__finally {
 		SynEdit1->OnChange = change1;
@@ -8173,7 +8595,11 @@ void __fastcall TForm1::StringGrid2DrawCell(TObject *Sender, int ACol,
 	static const double shares[] = {0, 0.24};
 	if (ACol == 0 && ARow == 0 && StringGrid2->ColCount == 2)
 		FitColumns(StringGrid2, shares);
-	theme::DrawGridCell(StringGrid2, ACol, ARow, Rect, State, ACol > 0);
+	String text = StringGrid2->Cells[ACol][ARow];
+	if (ACol == 0 && text == "Others") // the folder name stays "Others"
+		text = tr("Другие");
+	theme::DrawGridCell(StringGrid2, ACol, ARow, Rect, State, ACol > 0, false,
+		false, &text);
 }
 // ---------------------------------------------------------------------------
 
@@ -8254,6 +8680,8 @@ void TForm1::ApplyLanguage() {
 		smtpDialogPage->RefreshTexts();
 	if (Form10)
 		Form10->RefreshTexts();
+	if (logPage)
+		logPage->RefreshTexts();
 	FillTlsProfiles();
 	if (StringGrid3->Visible)
 		FillCampaignSummaryNames();
@@ -8262,6 +8690,22 @@ void TForm1::ApplyLanguage() {
 	StringGrid3->Invalidate();
 	StringGrid4->Invalidate();
 	DateBaseTable->Invalidate();
+}
+// ---------------------------------------------------------------------------
+
+// 1.0.9: "1.0.9" from the version resource of the exe (RDM.cbproj is the
+// only place the number is written).
+String AppVersion() {
+	static String version;
+	if (!version.IsEmpty())
+		return version;
+	unsigned major = 0, minor = 0, build = 0;
+	if (GetProductVersion(ParamStr(0), major, minor, build))
+		version = IntToStr((int)major) + "." + IntToStr((int)minor) + "." +
+			IntToStr((int)build);
+	else
+		version = "?";
+	return version;
 }
 // ---------------------------------------------------------------------------
 
@@ -8281,7 +8725,7 @@ void TForm1::ShowChangeLog() {
 			String s = lines->Strings[i].TrimRight();
 			int kind = 0;
 			if (s.Pos("# ") == 1) {
-				s = s.SubString(3, s.Length());
+				s = s.SubString(3, s.Length()) + " " + AppVersion();
 				kind = 1;
 			}
 			else if (s.Pos("## ") == 1) {
@@ -8337,8 +8781,9 @@ void TForm1::ShowChangeLog() {
 // ---------------------------------------------------------------------------
 
 bool TForm1::MailingRunning() {
+	// 1.0.9: after "Stop" the threads still finish their letters
 	for (int i = 0; i < 200; i++)
-		if (StatCompany[i].StartCompany)
+		if (StatCompany[i].StartCompany || StatCompany[i].statThreadsCount > 0)
 			return true;
 	return false;
 }

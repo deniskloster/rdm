@@ -15,6 +15,7 @@
 #include "MacroGen.h"
 #include "MacroCatalog.h"
 #include "Unit17.h"
+#include "MacroEdit.h"
 #include "Unit1.h"
 //---------------------------------------------------------------------------
 #pragma package(smart_init)
@@ -396,6 +397,14 @@ int MacroFileLines(const String &file) {
 }
 
 } // namespace
+
+String MacroGroupText(int group) {
+	return GroupName((macrocat::Group)group);
+}
+
+String MacroTitleText(const std::string &name) {
+	return MacroTitle(name);
+}
 
 //---------------------------------------------------------------------------
 // GET check in the background: the window waits for nobody.
@@ -1459,22 +1468,8 @@ void TForm10::InsertText(const String &code, const String &close,
 	}
 	catch (Exception &) {
 	}
-	if (lineStart) {
-		ed->CaretX = 1;
-		ed->BlockBegin = ed->CaretXY;
-		ed->BlockEnd = ed->CaretXY;
-	}
-	if (!close.IsEmpty()) {
-		String inner = replace_ ? replaceInner_ : ed->SelText;
-		ed->SelText = code + inner + close;
-		if (inner.IsEmpty()) { // the caret between OPEN and CLOSE
-			int pos = ed->SelStart;
-			ed->SelStart = pos - close.Length();
-			ed->SelLength = 0;
-		}
-	}
-	else
-		ed->SelText = code;
+	// 1.0.9: the same code puts macros from the right-click menu
+	PutMacroCode(ed, code, close, lineStart, replace_ ? &replaceInner_ : NULL);
 	replace_ = false;
 	replaceUser_ = false;
 	UpdateButtons();

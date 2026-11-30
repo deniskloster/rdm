@@ -70,12 +70,12 @@
         <ILINK_LibraryPath>third_party\synedit\Source;third_party\synedit\Source\Highlighters;third_party\synapse;$(ILINK_LibraryPath)</ILINK_LibraryPath>
         <ILINK_TranslatedLibraryPath>$(BDSLIB)\$(PLATFORM)\release\$(LANGDIR);$(ILINK_TranslatedLibraryPath)</ILINK_TranslatedLibraryPath>
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
-        <VerInfo_MajorVer>3</VerInfo_MajorVer>
-        <VerInfo_MinorVer>8</VerInfo_MinorVer>
-        <VerInfo_Release>0</VerInfo_Release>
+        <VerInfo_MajorVer>1</VerInfo_MajorVer>
+        <VerInfo_MinorVer>0</VerInfo_MinorVer>
+        <VerInfo_Release>9</VerInfo_Release>
         <VerInfo_Build>0</VerInfo_Build>
         <VerInfo_Locale>1049</VerInfo_Locale>
-        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=3.8.0.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=3.8.0.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=RDM;FileVersion=1.0.9.0;InternalName=RDM;LegalCopyright=Copyright (C) 2014-2026 Denis Kloster. GPL-3.0-or-later;LegalTrademarks=;OriginalFilename=RDM.exe;ProductName=RDM;ProductVersion=1.0.9.0;Comments=https://github.com/deniskloster/rdm</VerInfo_Keys>
         <PostBuildEvent><![CDATA[copy /Y "$(MSBuildProjectDirectory)\third_party\openssl\win64\*.dll" "$(MSBuildProjectDirectory)\$(Platform)\$(Config)" >nul]]></PostBuildEvent>
         <PostBuildEventExecuteWhen>Always</PostBuildEventExecuteWhen>
     </PropertyGroup>
@@ -342,6 +342,18 @@
         <CppCompile Include="src\MacroCatalog.cpp">
             <DependentOn>src\MacroCatalog.h</DependentOn>
             <BuildOrder>64</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\MacroEdit.cpp">
+            <DependentOn>src\MacroEdit.h</DependentOn>
+            <BuildOrder>65</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\SendLog.cpp">
+            <DependentOn>src\SendLog.h</DependentOn>
+            <BuildOrder>66</BuildOrder>
+        </CppCompile>
+        <CppCompile Include="src\LogPage.cpp">
+            <DependentOn>src\LogPage.h</DependentOn>
+            <BuildOrder>67</BuildOrder>
         </CppCompile>
         <ResourceCompile Include="RDMData.rc">
             <Form>RDMData.res</Form>

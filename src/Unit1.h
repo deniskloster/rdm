@@ -31,6 +31,8 @@
 
 //---------------------------------------------------------------------------
 class TSmtpDialogPage;
+class TMacroEdit;
+class TLogPage;
 
 class TForm1 : public TForm
 {
@@ -139,7 +141,6 @@ __published:	// IDE-managed Components
 	TTabSheet *TabSheet9;
 	TPanel *Panel17;
 	TPanel *Panel18;
-	TMemo *Memo1;
 	TStringGrid *StringGrid2;
 	TGroupBox *GroupBox17;
 	TButton *SpeedButton26;
@@ -152,8 +153,6 @@ __published:	// IDE-managed Components
 	TGroupBox *GroupBox18;
 	TButton *SpeedButton31;
 	TButton *SpeedButton30;
-	TButton *SpeedButton66;
-	TCheckBox *CheckBox24;
 	TGroupBox *GroupBox25;
 	TButton *SpeedButton59;
 	TLabel *Label34;
@@ -279,6 +278,7 @@ __published:	// IDE-managed Components
 	void __fastcall N5Click(TObject *Sender);
 	void __fastcall N6Click(TObject *Sender);
 	void __fastcall TreeView1Edited(TObject *Sender, TTreeNode *Node, UnicodeString &S);
+	void __fastcall TreeView1Editing(TObject *Sender, TTreeNode *Node, bool &AllowEdit);
 	void __fastcall TreeView1Click(TObject *Sender);
 	void __fastcall SpeedButton4Click(TObject *Sender);
 	void __fastcall SpeedButton5Click(TObject *Sender);
@@ -359,9 +359,7 @@ __published:	// IDE-managed Components
 	void __fastcall SpeedButton57Click(TObject *Sender);
 	void __fastcall SpeedButton59Click(TObject *Sender);
 	void __fastcall SpeedButton65Click(TObject *Sender);
-	void __fastcall SpeedButton66Click(TObject *Sender);
 	void __fastcall IdMessage1InitializeISO(System::WideChar &VHeaderEncoding, UnicodeString &VCharSet);
-	void __fastcall CheckBox24Click(TObject *Sender);
 	void __fastcall SpeedButton74Click(TObject *Sender);
 	void __fastcall SpeedButton77Click(TObject *Sender);
 	void __fastcall OpenAuthAccountCanClose(TObject *Sender, bool &CanClose);
@@ -465,6 +463,8 @@ public:		// User declarations
 	String TelegramText(int index, int kind);
 	int nowIndexCompany;
 	TSmtpDialogPage *smtpDialogPage; // campaign tab "SMTP dialog" (3.7)
+	TMacroEdit *macroEdit; // right-click menu and highlight of macros (1.0.9)
+	TLogPage *logPage; // the "Log" tab list with filters (1.0.9)
 	//TStringList *categories;
 	int countCategories;
 	String categories[500];
@@ -477,7 +477,6 @@ public:		// User declarations
 	int LiveThreadsInCompany[200];
 	int CountThreadsInCompany[200];
 	bool PauseCompany[200];
-	TStringList *Logs[200];
 	int CategoriesToCompanies();
 	int CreateNewEmptyCompany(String path);
 	int LoadListView();
@@ -509,7 +508,7 @@ public:		// User declarations
 		TDateTime statBeginTime;
 		TDateTime statEndTime;
 		TDateTime endDate;
-		int TimeOut;
+		long long TimeOut; // ms of all letters (1.0.9: int overflowed)
 		int statThreadsCount;
 		int statLifeThread[1000];
 		int statMessageAllTime;
@@ -548,5 +547,11 @@ enum SampleMode { SamplePreview, SampleSend };
 String ExpandMacroSample(const String &text, int company, SampleMode mode);
 void LoadUserMacroMemory(int company);
 String MacrosGet(String url);
+// 1.0.9: the version of the exe, "1.0.9".
+String AppVersion();
+// 1.0.9: /uishots: no questions on exit, notices go to the log.
+extern bool g_noExitQuestion, g_quietMessages;
+// 1.0.9: true (and a notice) while a mailing runs: the tree must not change.
+bool TreeLocked();
 //---------------------------------------------------------------------------
 #endif

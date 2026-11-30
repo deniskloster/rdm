@@ -16,6 +16,8 @@ __fastcall TForm2::TForm2(TComponent* Owner) : TForm(Owner) {
 
 // ---------------------------------------------------------------------------
 void __fastcall TForm2::SpeedButton1Click(TObject *Sender) {
+	if (TreeLocked()) // 1.0.9: not while a mailing runs
+		return;
 	bool povtor = false;
 	int countCategory;
 	countCategory = Form1->countCategories;

@@ -4,6 +4,8 @@
 // Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
 // ---------------------------------------------------------------------------
 #include "MacroCatalog.h"
+#include <cwchar>
+#include <algorithm>
 
 namespace macrocat {
 
@@ -781,6 +783,73 @@ std::vector<std::wstring> UserSamples(const std::vector<std::wstring> &lines,
 		out.push_back(lines[pick]);
 	}
 	return out;
+}
+
+// ---- highlighting (1.0.9) ----
+bool KnownMacro(const std::wstring &inner,
+	const std::vector<std::wstring> &userNames) {
+	static const wchar_t *exact[] = {L"STR_INVIS", L"STR_OPEN", L"STR_CLOSE",
+		L"RECIPIENTS", L"FROM_NAME", L"MESSAGE", L"RECIPIENT_NAME", L"EMAIL",
+		L"DATE", L"MESSAGE_ID", L"UUID", L"FROM_ADDRESS", L"SUBJECT",
+		L"ENCODING", L"PROXY", L"LOGIN", L"DOMAIN", L"RESYM_OPEN",
+		L"RESYM_CLOSE", L"TAG_OPEN", L"TAG_CLOSE", L"URL_OPEN", L"URL_CLOSE",
+		L"BASE64_OPEN", L"BASE64_CLOSE"};
+	static const wchar_t *prefix[] = {L"OR{", L"GET(", L"MULTI{",
+		L"RECIPIENT_NAME(", L"DATE(", L"MESSAGE_ID(", L"RND_BOUNDARY(",
+		L"BOUNDARY", L"RND_ALL", L"RND_SYMBOLS", L"RND_IP", L"DATE_TIME",
+		L"RANGE", L"HEX"};
+	if (inner.empty())
+		return false;
+	for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++)
+		if (inner == exact[i])
+			return true;
+	for (size_t i = 0; i < sizeof(prefix) / sizeof(prefix[0]); i++)
+		if (inner.compare(0, std::wcslen(prefix[i]), prefix[i]) == 0)
+			return true;
+	if (inner.compare(0, 5, L"USER_") == 0)
+		return macrogen::MatchUserMacro(inner, userNames) >= 0;
+	return false;
+}
+
+std::vector<Span> ScanLine(const std::wstring &line,
+	const std::vector<std::wstring> &userNames) {
+	std::vector<Span> spans;
+	std::vector<int> open;
+	for (size_t i = 0; i + 1 < line.size();) {
+		if (line.compare(i, 2, kOpen) == 0) {
+			open.push_back((int)i);
+			i += 2;
+		}
+		else if (line.compare(i, 2, kClose) == 0 && !open.empty()) {
+			Span s;
+			s.start = open.back();
+			open.pop_back();
+			s.end = (int)i + 2;
+			s.depth = (int)open.size();
+			s.kind = KnownMacro(line.substr(s.start + 2, s.end - s.start - 4),
+				userNames) ? SpanMacro : SpanUnknown;
+			spans.push_back(s);
+			i += 2;
+		}
+		else
+			i++;
+	}
+	// outer first: a later indicator paints over an earlier one
+	std::stable_sort(spans.begin(), spans.end(), [](const Span &a, const Span &b) {
+		return a.depth != b.depth ? a.depth < b.depth : a.start < b.start;
+	});
+	return spans;
+}
+
+bool MacroAt(const std::wstring &line, int pos, int &start, int &end) {
+	std::vector<Span> spans = ScanLine(line, std::vector<std::wstring>());
+	for (size_t i = 0; i < spans.size(); i++)
+		if (pos >= spans[i].start && pos < spans[i].end) {
+			start = spans[i].start;
+			end = spans[i].end;
+			return true;
+		}
+	return false;
 }
 
 } // namespace macrocat
