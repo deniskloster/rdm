@@ -95,47 +95,7 @@ reject - отклонять	reject - refuse
 Обнулить	Reset
 писем/час	messages/hour
 писем/минуту	messages/minute
-Копировать в кампании	Copy to campaigns
-Системные макросы	System macros
-Пользовательские макросы	User macros
-Добавить макрос	Add macro
-Название макроса	Macro name
-Строк:	Lines:
 Из файла	From file
-Записать	Save
-Загружать макросы в память	Keep macros in memory
-FROM_NAME - возвращает значение поля "Имя отправителя" во вкладке "Тело письма"	FROM_NAME - the "Sender name" field of the "Message" tab
-FROM_ADDRESS - возвращает значение поля "Адрес отправителя" во вкладке "Тело письма"	FROM_ADDRESS - the "Sender address" field of the "Message" tab
-SUBJECT - возвращает значение поля "Тема" во вкладке "Тело письма"	SUBJECT - the "Subject" field of the "Message" tab
-BOUNDARY - возвращет сгенерированный boundary. Алгоритм генерации можно указать во вкладке "Макросы". Можно указывать номер boundary от 1 до 9, например {%BOUNDARY5%} для использования нескольких boundary в заголовке	BOUNDARY - a generated MIME boundary. The algorithm is set on the "Macros" tab. Add a number from 1 to 9, e.g. {%BOUNDARY5%}, to use several boundaries in the headers
-PROXY - возвращет хост используемого прокси	PROXY - the host of the proxy in use
-LOGIN - возвращает логин получателя (до знака "@")	LOGIN - the recipient login (before "@")
-DOMAIN - возвращает домен получателя (после знака "@")	DOMAIN - the recipient domain (after "@")
-RND_ALL - возвращает сгенерированную строку указанной длины и с использованием указанных символов. Синтаксис: {%RND_ALL(a;b;c;d;e;F1-F2)%}, где a,b,c,d и e - ключи, могут принимать значения 0 (выкл) или 1 (вкл), а F1-F2 - диапазон длины генерируемой строки. Описание ключей: a - использовать цифры, b - использовать строчные английские символы, c - использовать заглавные английские символы, d - использовать строчные русские символы, e - использовать заглавные русские символы. Пример: {%RND_ALL(1;1;1;0;0;10-15)%} - сгенерирует строку, содержащую цифры и строчные и заглавные английские символы, длиной от 10 до 15 символов.	RND_ALL - a random string of the given length and characters. Syntax: {%RND_ALL(a;b;c;d;e;F1-F2)%}, where a, b, c, d and e are switches, 0 (off) or 1 (on), and F1-F2 is the length range. Switches: a - digits, b - lowercase Latin letters, c - uppercase Latin letters, d - lowercase Russian letters, e - uppercase Russian letters. Example: {%RND_ALL(1;1;1;0;0;10-15)%} gives 10 to 15 digits and Latin letters.
-RND_IP - генерирует IP-адрес. Синтаксис %RND_IP(a.b.c.d), где a,b,c и d - либо число в диапазоне от 0 до 255, либо *. Знак "*" сгенерирует случайное число от 0 до 255. Пример: %RND_IP(192.168.*.*) = 192.168.27.136	RND_IP - an IP address. Syntax %RND_IP(a.b.c.d), where a, b, c and d are numbers from 0 to 255 or *. A "*" gives a random number from 0 to 255. Example: %RND_IP(192.168.*.*) = 192.168.27.136
-DATE_TIME - возвращает время и дату в виде "Wed Jan 29 13:17:41 2014", имеет один параметр, обязательно указывающийся в скобках. Синтаксис: {%DATE_TIME(a)%}. Если а=0, то макрос возвращает текущее время и дату. Если а=1, то макрос возвращает случайное время и текущую дату.	DATE_TIME - date and time as "Wed Jan 29 13:17:41 2014". It takes one parameter in brackets. Syntax: {%DATE_TIME(a)%}. With a=0 it gives the current date and time, with a=1 the current date and a random time.
-OR - возвращает случайную строку из параметров. Синтаксис: {%OR{a|b|c|...|z}%}. Пример: {%OR{1|2|синий|хлеб|мышка}%} = хлеб. Примечание: в качестве параметров можно указывать другие макросы.	OR - one of the parameters at random. Syntax: {%OR{a|b|c|...|z}%}. Example: {%OR{1|2|blue|bread|mouse}%} = bread. Parameters may contain other macros.
-RANGE - возвращает число в указанном диапазоне. Синтаксис: {%RANGE(a-b)%}, где a и b - целые числа. Пример: {%RANGE(1800-2500)%} = 1967	RANGE - a number in the range. Syntax: {%RANGE(a-b)%}, where a and b are integers. Example: {%RANGE(1800-2500)%} = 1967
-TAG_OPEN - случайно вставляет один из трех тегов (<b>,<i>,<u>) в текст, находящийся между макросами {%TAG_OPEN%} и {%TAG_CLOSE%}	TAG_OPEN - wraps the text between {%TAG_OPEN%} and {%TAG_CLOSE%} in one of three random tags (<b>, <i>, <u>)
-TAG_CLOSE - случайно вставляет один из трех тегов (<b>,<i>,<u>) в текст, находящийся между макросами {%TAG_OPEN%} и {%TAG_CLOSE%}	TAG_CLOSE - wraps the text between {%TAG_OPEN%} and {%TAG_CLOSE%} in one of three random tags (<b>, <i>, <u>)
-STR_OPEN - меняет местами строки, находящиеся между макросами {%STR_OPEN%} и {%STR_CLOSE%} включительно (!).	STR_OPEN - shuffles the lines between {%STR_OPEN%} and {%STR_CLOSE%}, the macro lines included (!).
-STR_CLOSE - меняет местами строки, находящиеся между макросами {%STR_OPEN%} и {%STR_CLOSE%} включительно (!).	STR_CLOSE - shuffles the lines between {%STR_OPEN%} and {%STR_CLOSE%}, the macro lines included (!).
-RESYM_OPEN - заменяет русские символы на похожие английские в тексте, находящемся между макросами {%RESYM_OPEN%} и {%RESYM_CLOSE%}	RESYM_OPEN - replaces Russian letters with look-alike Latin ones between {%RESYM_OPEN%} and {%RESYM_CLOSE%}
-RESYM_CLOSE - заменяет русские символы на похожие английские в тексте, находящемся между макросами {%RESYM_OPEN%} и {%RESYM_CLOSE%}	RESYM_CLOSE - replaces Russian letters with look-alike Latin ones between {%RESYM_OPEN%} and {%RESYM_CLOSE%}
-STR_INVIS - с 50% вероятностью скрывает строку, в начале которой указан макрос	STR_INVIS - hides the line that starts with this macro, with a 50% chance
-MESSAGE - возвращает тело письма. Примечание: необходимо ставить в заголовке.	MESSAGE - the message body. Put it in the headers.
-USER_ - указывает пользовательский макрос. После этого макроса необходимо указывать наименование пользовательского макроса и в скобках два целочисленных ключа (a;b), где a - 0,1,2 (0-последовательно,1-случайно,2-последовательно с удалением использованной строки), b - количество повторений одной строки макроса. Пример: {%USER_COLOR(1;1)%}	USER_ - a user macro. Add the macro name and two numbers in brackets (a;b): a - 0, 1 or 2 (0 - in order, 1 - random, 2 - in order, deleting used lines), b - how many times one line is repeated. Example: {%USER_COLOR(1;1)%}
-RND_SYMBOLS - возвращает строку из графических символов. {%RND_SYMBOLS(a;b-c)%}, где a - 0 или 1 (0-последовательно,1-случайно), b и c - диапазон длины строки. Пример {%RND_SYMBOLS(1;5-10)%}.	RND_SYMBOLS - a string of graphic symbols. {%RND_SYMBOLS(a;b-c)%}, where a is 0 or 1 (0 - in order, 1 - random), b and c - the length range. Example {%RND_SYMBOLS(1;5-10)%}.
-RECIPIENT_NAME - возвращает имя пользователя из базы, введенное через ";" после адреса. Пример записи в базе user@domain.ru;Алексей Попов	RECIPIENT_NAME - the recipient name from the base, written after the address and ";". Example base line: user@domain.com;John Smith
-MULTI - множит текст. {%MULTI{TEXT;a-b}%}, где TEXT, это текст, который будет множиться (в качестве текста можно использовать макросы), a и b - диапазон множителя.	MULTI - repeats text. {%MULTI{TEXT;a-b}%}, where TEXT is the text to repeat (it may contain macros), a and b - the range of repeats.
-URL_OPEN - кодирует текст внутри макросов {%URL_OPEN%} и {%URL_CLOSE%} в URLEncoded	URL_OPEN - URL-encodes the text between {%URL_OPEN%} and {%URL_CLOSE%}
-URL_CLOSE - кодирует текст внутри макросов {%URL_OPEN%} и {%URL_CLOSE%} в URLEncoded	URL_CLOSE - URL-encodes the text between {%URL_OPEN%} and {%URL_CLOSE%}
-BASE64_OPEN - кодирует текст внутри макросов {%BASE64_OPEN%} и {%BASE64_CLOSE%} в Base64	BASE64_OPEN - Base64-encodes the text between {%BASE64_OPEN%} and {%BASE64_CLOSE%}
-BASE64_CLOSE - кодирует текст внутри макросов {%BASE64_OPEN%} и {%BASE64_CLOSE%} в Base64	BASE64_CLOSE - Base64-encodes the text between {%BASE64_OPEN%} and {%BASE64_CLOSE%}
-GET - возвращает результат GET запроса. В скобках указывается адрес. Пример {%URL(http://example.com/headers?mode=0)%}	GET - the response of a GET request to the address in brackets. Example {%URL(http://example.com/headers?mode=0)%}
-HEX - преобразует десятичную цифру в hex символ. Пример {%HEX(189)%}	HEX - a decimal number as hex. Example {%HEX(189)%}
-RECIPIENTS - возвращает список получателей через запятую	RECIPIENTS - the recipients, comma-separated
-ENCODING - возвращает выбранную кодировку. Настроить можно во вкладке "Макросы"	ENCODING - the selected encoding. Set it on the "Macros" tab
 Опции запуска рассылки	Mailing start options
 Перемешивать аккаунты	Shuffle accounts
 Перемешивать прокси	Shuffle proxies
@@ -342,11 +302,6 @@ test@test.ru;Иван Иванов	test@example.com;John Smith
 Светлая тема	Light theme
 Тёмная тема	Dark theme
 Тему можно сменить, когда рассылка остановлена.	The theme can be changed when the mailing is stopped.
-Укажите название макроса.	Enter the macro name.
-Выберите файл макроса.	Choose the macro file.
-Макрос пустой: добавьте строки.	The macro is empty: add lines.
-Макрос с таким названием уже есть.	A macro with this name already exists.
-Макроса с таким названием нет.	There is no macro with this name.
 Не удалось переименовать файл из-за ошибки: 	Cannot rename the file: 
 Выберите фильтры	Select filters
 Вы уверены, что хотите перенести адреса выделенных фильтров в базу?	Move the addresses of the selected filters to the base?
@@ -639,7 +594,6 @@ starttls — шифрование по профилю TLS кампании, за
 Не выбран MX-сервер и не включено автоопределение	No MX server chosen and auto-detect is off
 Не выбран адрес отправителя	No sender address chosen
 Не выбран тестовый получатель	No test recipient chosen
-Не выбрана кодировка	No encoding chosen
 Не выбрана тема письма	No subject chosen
 Не выбрано имя отправителя	No sender name chosen
 не удалось подключиться: 	could not connect: 
@@ -696,3 +650,157 @@ starttls — шифрование по профилю TLS кампании, за
 шаг data должен быть один	there must be one data step
 шаг должен быть объектом { ... }	a step must be an object { ... }
 Шаги — JSON-массив, по шагу в строке:	Steps: a JSON array, one step per line:
+Не выбрана кодировка (окно «Макросы», макрос ENCODING)	No encoding chosen (Macros window, ENCODING macro)
+Неверный макрос: 	Invalid macro: 
+Ошибка в расшифровке макроса 	Error in the macro 
+ivan.petrov@example.com;Иван Петров	john.smith@example.com;John Smith
+Текст письма	Message text
+ до 	 to 
+(при отправке использованная строка удаляется из файла)	(when sending, the used line is deleted from the file)
+IP-адрес	IP address
+IPv4-адрес: в каждом поле число от 0 до 255 или * (случайное число).	IPv4 address: each field is a number from 0 to 255 or * (a random number).
+Message-ID как у почтовой программы	Message-ID like a mail program
+Адрес начинается с http:// или https://.	The address starts with http:// or https://.
+Адрес отправителя этого письма.	Sender address of this letter.
+Адрес получателя	Recipient address
+Адрес получателя целиком (если получателей в письме несколько, то первого).	The whole recipient address (the first one if the letter has several recipients).
+Адрес прокси	Proxy address
+Адрес прокси, через который уходит письмо.	Address of the proxy the letter goes through.
+Адрес страницы	Page address
+Адреса всех получателей этого письма через запятую.	Addresses of all recipients of this letter, separated by commas.
+а–я	Russian lower
+А–Я	Russian upper
+без названия	untitled
+Быстрее для больших файлов: строки читаются один раз при старте.	Faster for big files: the lines are read once at start.
+В варианте не может быть знака |.	A variant cannot contain the | sign.
+В заголовке boundary без кавычек, а в этом формате есть знаки, которым кавычки нужны.	The header has boundary without quotes, and this format has characters that need quotes.
+В заголовке берите значение в кавычки: boundary="{%BOUNDARY%}"	In the header put the value in quotes: boundary="{%BOUNDARY%}"
+В каждом поле IP число от 0 до 255 или *.	Each IP field is a number from 0 to 255 or *.
+В кампании…	To campaigns…
+В отмеченных кампаниях уже есть макросы с такими именами: %d. Заменить их?	The checked campaigns already have macros with these names: %d. Replace them?
+В половине писем убирает строку, в начале которой стоит. Вставляется в начало строки.	Removes the line it starts in half of the letters. Inserted at the start of the line.
+Варианты, по одному в строке	Variants, one per line
+Все получатели письма	All recipients of the letter
+Вставить	Insert
+Вставить в:	Insert into:
+Вставляет один символ с указанным кодом (1–255).	Inserts one character with the given code (1–255).
+Выберите заголовок в списке справа на вкладке «Заголовок».	Choose a header in the list on the right of the Headers tab.
+Выберите письмо в списке справа на вкладке «Тело письма».	Choose a letter in the list on the right of the Message tab.
+Граница между частями письма. В каждом письме 9 разных значений: {%BOUNDARY%} первое, {%BOUNDARY2%}…{%BOUNDARY9%} остальные. Формат для всей кампании выбирается ниже.	The border between the parts of a letter. Each letter has 9 different values: {%BOUNDARY%} is the first, {%BOUNDARY2%}…{%BOUNDARY9%} the others. The format for the whole campaign is chosen below.
+Граница частей письма (boundary)	Letter part border (boundary)
+Дата для заголовка Date	Date for the Date header
+Дата и время	Date and time
+Дата и время для заголовка Date: «Mon, 30 Nov 2026 14:05:09», без часового пояса. Допишите его сами: Date: {%DATE_TIME(0)%} +0300	Date and time for the Date header: "Mon, 30 Nov 2026 14:05:09", without a time zone. Add it yourself: Date: {%DATE_TIME(0)%} +0300
+Дата компьютера в нужном виде со сдвигом в днях. dd — день, mm — месяц, mmmm — месяц словом («декабря»), yyyy — год, hh:nn:ss — время. Буквы d и m в формате всегда заменяются.	The computer date in the form you need, shifted by days. dd is the day, mm the month, mmmm the month as a word (Russian), yyyy the year, hh:nn:ss the time. The letters d and m in the format are always replaced.
+Держать списки в памяти	Keep the lists in memory
+Длина: от	Length: from
+«до» не может быть меньше «от».	"to" cannot be less than "from".
+Добавьте хотя бы одну строку.	Add at least one line.
+Домен получателя	Recipient domain
+Если имени нет	If there is no name
+Ещё примеры	More samples
+Закрыть	Close
+Заменить	Replace
+Заменяет русские буквы похожими латинскими (а на a, е на e, о на o и т. д.). «Вставить» оборачивает выделенный текст.	Replaces Russian letters with look-alike Latin ones (the Russian a, e, o and so on). Insert wraps the selected text.
+Заполните поле.	Fill in the field.
+Запрос…	Request…
+Запрос делается при отправке. Нажмите «Проверить запрос», чтобы увидеть ответ сейчас.	The request is made when sending. Click "Check request" to see the answer now.
+Значение не подходит.	The value does not fit.
+Идёт рассылка этой кампании: свои макросы сейчас менять нельзя.	This campaign is sending: its own macros cannot be changed now.
+Идёт рассылка: менять нельзя	Sending: no changes
+Из файла…	From file…
+Имя из базы, записанное после адреса через «;»: user@mail.ru;Алексей. Если имени нет, подставится текст из поля ниже (или ничего).	The name from the base, written after the address with ";": user@mail.ru;Alex. If there is no name, the text from the field below is used (or nothing).
+Имя отправителя этого письма (поле «Имя отправителя» на вкладке «Тело письма»).	Sender name of this letter (the "Sender name" field of the Message tab).
+Имя получателя	Recipient name
+Имя ящика получателя	Recipient mailbox name
+Кампании больше нет: макрос не сохранён.	The campaign no longer exists: the macro is not saved.
+Код	Code
+Код символа	Character code
+Кодирование	Encoding
+Кодирование Base64	Base64 encoding
+Кодирование для ссылки	Link encoding
+Кодировка из списка кампании (ниже). Например: Content-Type: text/plain; charset={%ENCODING%}	An encoding from the campaign list (below). For example: Content-Type: text/plain; charset={%ENCODING%}
+Кодировки кампании	Campaign encodings
+Кодирует текст в Base64. «Вставить» оборачивает выделенный текст.	Encodes the text in Base64. Insert wraps the selected text.
+Кодирует текст для адреса ссылки (URL encode). «Вставить» оборачивает выделенный текст.	Encodes the text for a link address (URL encode). Insert wraps the selected text.
+Макрос «%s» уже есть.	The macro "%s" already exists.
+Макрос подставляет выбранную кодировку, а с галочкой «Случайно» — любую из списка. Список меняется карандашом.	The macro gives the selected encoding, and with "Random" any one from the list. Change the list with the pencil.
+Мои макросы	My macros
+Название: только буквы, цифры и знак _, не длиннее 64 знаков.	Name: only letters, digits and _, up to 64 characters.
+Не удалось записать файл макроса.	Could not write the macro file.
+Нельзя использовать знаки ( ) ; % { } | и пробелы в адресе.	The characters ( ) ; % { } | and spaces in the address are not allowed.
+Номер (1–9)	Number (1–9)
+Нужно хотя бы два варианта.	At least two variants are needed.
+Нужно целое число.	A whole number is needed.
+Один значок повторяется	One symbol repeated
+Один из вариантов наугад. Варианты пишутся по одному в строке, в них можно ставить другие макросы.	One of the variants at random. Write the variants one per line; they may contain other macros.
+Отметьте макросы слева и кампании справа.	Check macros on the left and campaigns on the right.
+Отметьте хотя бы один набор символов.	Check at least one set of characters.
+Перемешать строки	Shuffle lines
+Перемешивает строки от OPEN до CLOSE (строки с самими макросами тоже). «Вставить» оборачивает выделенные строки.	Shuffles the lines from OPEN to CLOSE (the lines with the macros too). Insert wraps the selected lines.
+По порядку	In order
+По порядку, удаляя использованную строку	In order, deleting the used line
+Повтор текста	Repeated text
+Получатель	Recipient
+Порядок строк	Line order
+Похожие латинские буквы	Look-alike Latin letters
+Почтовая программа	Mail program
+При отправке каждого письма загружает страницу и вставляет её текст. В примерах запрос не делается: нажмите «Проверить запрос».	Downloads the page when each letter is sent and inserts its text. Samples make no request: click "Check request".
+Примеры	Samples
+Проверить запрос	Check request
+Пропущены кампании, которые сейчас рассылают: 	Campaigns that are sending now were skipped: 
+Пустой ответ или страница недоступна.	Empty answer or the page is not available.
+Разные значки	Different symbols
+Расставляет внутри текста случайные HTML-теги жирного, курсива и подчёркивания. «Вставить» оборачивает выделенный текст.	Puts random bold, italic and underline HTML tags inside the text. Insert wraps the selected text.
+Свой шаблон	Own template
+Сдвиг, дней	Shift, days
+Сеть	Network
+Символ по коду	Character by code
+Символы	Characters
+Системные	System
+Сколько раз: от	Times: from
+Скопировано файлов: 	Files copied: 
+Скрыть строку в половине писем	Hide the line in half of the letters
+Случайная строка	Random string
+Случайное сегодня	Random today
+Случайное число	Random number
+Случайные значения	Random values
+Случайные значки	Random symbols
+Случайные теги <b>, <i>, <u>	Random <b>, <i>, <u> tags
+Случайный IP-адрес	Random IP address
+Случайный вариант	Random variant
+Случайный уникальный идентификатор, например для ссылок.	A random unique ID, for example for links.
+Случайный формат	Random format
+Сохранить изменения макроса «%s»?	Save the changes of the macro "%s"?
+Строк: 	Lines: 
+Строка из декоративных значков (звёздочки, сердечки, цветы).	A string of decorative symbols (stars, hearts, flowers).
+Строка на писем	Letters per line
+Строка случайной длины из отмеченных символов.	A string of random length from the checked characters.
+Текст	Text
+Текст для примера	Sample text
+Текст и HTML	Text and HTML
+Текст письма с вкладки «Тело письма». Ставится только в заголовок, туда, где начинается текст.	The letter text from the Message tab. Put it only in the header, where the text starts.
+Текст со страницы сайта (GET)	Text from a web page (GET)
+Текст, повторённый случайное число раз. В тексте можно ставить макросы.	A text repeated a random number of times. The text may contain macros.
+Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*	Text files (*.txt)|*.txt|All files (*.*)|*.*
+Текущее	Now
+Тема письма	Subject of the letter
+Тема этого письма.	Subject of this letter.
+Удалить макрос «%s»? Файл удалится насовсем.	Delete the macro "%s"? The file is deleted for good.
+Уникальный идентификатор (UUID)	Unique ID (UUID)
+Уникальный идентификатор письма в угловых скобках, как его делает выбранная программа; домен берётся из адреса отправителя. Только в заголовок: Message-ID: {%MESSAGE_ID(outlook)%}	A unique letter ID in angle brackets, made the way the chosen program makes it; the domain comes from the sender address. Only in the header: Message-ID: {%MESSAGE_ID(outlook)%}
+Формат	Format
+Формат кампании	Campaign format
+Целое число в заданных границах.	A whole number within the given limits.
+Цифры	Digits
+Часть адреса получателя до «@».	The part of the recipient address before "@".
+Часть адреса получателя после «@».	The part of the recipient address after "@".
+Число от 	A number from 
+Число: от	Number: from
+Шаблон	Template
+Эта строка видна в половине писем	This line is shown in half of the letters
+Эта строка видна всегда	This line is always shown
+Яндекс	Yandex
+Макрос в тексте должен быть целым: от {% до %}.	A macro inside the text must be whole: from {% to %}.
+Знак % не может стоять в начале или в конце текста или варианта.	A % sign cannot start or end the text or a variant.
+В адресе нельзя ставить макросы: при отправке они не подставляются.	Macros do not work in the address: they are not filled in when sending.

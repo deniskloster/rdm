@@ -23,10 +23,19 @@ Telegram notifications go online) and stores all its data next to the executable
 - **HTML editor** for message bodies and headers, with syntax highlighting
   (SynEdit) and a list of variants per campaign. Sender name, sender address and
   subject can be picked at random from lists.
-- **Macros** in templates: `FROM_NAME`, `FROM_ADDRESS`, `SUBJECT`, `DOMAIN`,
-  `LOGIN`, `PROXY`, `BOUNDARY`, `DATE_TIME`, `RND_ALL`, `RND_SYMBOLS`, `RND_IP`,
-  `OR` (random choice) and user-defined macros. `GET(url)` inserts the response
-  of an HTTP GET request made at send time.
+- **Macros** in templates (`{%NAME%}`): sender, subject, recipient (`EMAIL`,
+  `LOGIN`, `DOMAIN`, `RECIPIENT_NAME(default)`), random values (`RND_ALL`,
+  `RANGE`, `OR`, `RND_IP`, `UUID`, `MULTI`), `DATE(format;shift)`,
+  `MESSAGE_ID(program)` and `RND_BOUNDARY(program)` in the formats of The Bat!,
+  Outlook, Thunderbird, Apple Mail, Gmail, Exim, Postfix, Exchange Online and
+  others, text and HTML helpers, URL/Base64 encoding, and user macros (lists of
+  lines). `GET(url)` inserts the response of an HTTP GET request made at send
+  time.
+- **Macros window** (Message or Headers tab → Macros): macros in groups with a
+  plain description, a constructor instead of codes like `1;1;1;0;0`, three
+  live samples made by the same code that sends, and Insert/Replace into the
+  letter or the header (paired macros wrap the selection). It also holds the
+  campaign boundary format and encodings, and the campaign's own macros.
 - **Delivery.** Direct-to-MX delivery (DNS MX lookup by preference; one
   letter carries recipients of one domain; null MX and unknown domains are
   reported without connecting) or SMTP with `AUTH LOGIN` / `AUTH PLAIN`,
@@ -209,10 +218,12 @@ Keys are shared by all campaigns: one key per domain, stored as
 `tests/` has a self-test for the signing code: `tests\build-tests.cmd` builds
 `dkim_selftest.exe`, and `tests/verify_dkim.py` checks its output with
 [dkimpy](https://pypi.org/project/dkimpy/). The same script builds
-`tls_selftest.exe` and `smtp_selftest.exe` (SMTP dialog, pause gate,
-recipient batches, checks before a start, live MX lookups);
-`smtp_selftest.cpp` also builds on macOS/Linux with
-`clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`.
+`tls_selftest.exe`, `smtp_selftest.exe` (SMTP dialog, pause gate,
+recipient batches, checks before a start, live MX lookups) and
+`macro_selftest.exe` (macro generators and the catalog of the Macros window).
+`smtp_selftest.cpp` and `macro_selftest.cpp` also build on macOS/Linux with
+`clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`
+and `clang++ -std=c++17 -Isrc tests/macro_selftest.cpp src/MacroGen.cpp src/MacroCatalog.cpp`.
 
 ## Translation
 
@@ -237,8 +248,9 @@ src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main w
                    TlsHello.* (ClientHello, JA3/JA4), TlsProfile.* (profiles, presets), TlsCore.* (OpenSSL 3),
                    TlsSocket.* (Synapse TLS plugin), TlsStore.* (profile files), SmtpTls.* (STARTTLS, sending one letter), TlsPage.* (TLS tab),
                    SmtpDialog.* (SMTP dialog: format, checks, presets, run), SmtpDialogStore.* / SmtpDialogPage.* (campaign file and tab),
-                   SendLogic.* (pause gate, recipient batches, checks before a start), MxLookup.* (MX records)
-tests/             DKIM, TLS and SMTP self-tests, dkimpy verifier, i18n_check.py (translation check),
+                   SendLogic.* (pause gate, recipient batches, checks before a start), MxLookup.* (MX records),
+                   MacroGen.* (Message-ID, boundary, UUID, DATE), MacroCatalog.* (macros of the Macros window)
+tests/             DKIM, TLS, SMTP and macro self-tests, dkimpy verifier, i18n_check.py (translation check),
                    tls_vectors/ (ClientHello captures of stock Postfix)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots

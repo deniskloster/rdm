@@ -32,7 +32,7 @@ std::map<std::pair<void *, int>, Slot> g_slots;
 // Item lists from the .dfm files that are fixed texts, not user data.
 const wchar_t *const kLists[] = {
 	L"Form1.ComboBox5", L"Form1.ComboBox22", L"SettingsForm.DmarcPolicy",
-	L"Form10.Memo1", L"Form6.CheckListBox1"
+	L"Form6.CheckListBox1"
 };
 
 const char *const kProps[] = { "Caption", "Hint", "TextHint" };

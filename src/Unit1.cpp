@@ -48,6 +48,8 @@ USEFORM("Unit24.cpp", Form24);
 #include "SendLogic.h"
 #include "MxLookup.h"
 #include "SmtpDialogPage.h"
+#include "MacroGen.h"
+#include "MacroCatalog.h"
 #include <vector>
 #include <functional>
 #include <unordered_set>
@@ -209,6 +211,11 @@ typedef struct {
 	int MessageOfAllTime;
 	int CountFullBase;
 	bool DynLoadUserMacros;
+	// 3.8: a preview or a sample of the "Macros" window takes user macro
+	// lines but changes neither the files nor the memory copy, and a sample
+	// makes no GET request.
+	bool keepUserMacros;
+	bool noNetwork;
 	bool deleteAcc;
 	bool sound;
 	// TLS profile of the campaign (shared by all its threads).
@@ -586,8 +593,47 @@ static int writer(char *data, size_t size, size_t nmemb, string *buffer) {
 	return result;
 }
 
+// ---- 3.8: helpers of the new macros (MacroGen) ------------------------------
+String g_rndSymbols; // the RND_SYMBOLS set, read from RichEdit9 in FormCreate
+bool EnsureCodingList(const String &file); // before CreateNewEmptyCompany
+
+String WStr(const std::wstring &w) {
+	return String(w.c_str());
+}
+
+std::wstring WOf(const String &s) {
+	return std::wstring(s.c_str());
+}
+
+unsigned MacroRand() {
+	return (unsigned)rand();
+}
+
+// Local date and time plus Unix time for DATE, MESSAGE_ID and RND_BOUNDARY.
+macrogen::Moment MacroNow() {
+	macrogen::Moment m;
+	SYSTEMTIME st;
+	GetLocalTime(&st);
+	m.year = st.wYear;
+	m.month = st.wMonth;
+	m.day = st.wDay;
+	m.hour = st.wHour;
+	m.minute = st.wMinute;
+	m.second = st.wSecond;
+	m.millisecond = st.wMilliseconds;
+	FILETIME ft;
+	GetSystemTimeAsFileTime(&ft);
+	unsigned long long t = ((unsigned long long)ft.dwHighDateTime << 32) |
+		ft.dwLowDateTime;
+	t -= 116444736000000000ULL; // 1601 -> 1970, in 100 ns
+	m.unixMs = (long long)(t / 10000);
+	m.unixNs = (long long)(t * 100);
+	return m;
+}
+
+// keep (3.8): a preview takes the line of mode 2 but deletes nothing.
 String USER(HeaderSettings &hSettings, int k, int rez, int skip, bool dyn,
-	int index) {
+	int index, bool keep) {
 	String out = "";
 	TStringList *temp = new TStringList;
 	try {
@@ -717,9 +763,15 @@ String USER(HeaderSettings &hSettings, int k, int rez, int skip, bool dyn,
 					out = temp->operator[](0);
 					hSettings.tSkipUserMacros[k]++;
 					if (hSettings.tSkipUserMacros[k] > skip) {
-						temp->Delete(0);
-						temp->SaveToFile(hSettings.tUserMacrosPath[k],
-							TEncoding::Unicode);
+						if (!keep) {
+							temp->Delete(0);
+							temp->SaveToFile(hSettings.tUserMacrosPath[k],
+								TEncoding::Unicode);
+							// 3.8: the memory copy loses the line too, otherwise
+							// every letter got the same first line.
+							if (dyn)
+								MacrosMemory[index][k]->Delete(0);
+						}
 						hSettings.tSkipUserMacros[k] = 1;
 					};
 				}
@@ -807,7 +859,7 @@ String Check(sendlogic::CheckKind kind) {
 			error += tr("Не выбрана тема письма");
 			break;
 		case sendlogic::IssEncodings:
-			error += tr("Не выбрана кодировка");
+			error += tr("Не выбрана кодировка (окно «Макросы», макрос ENCODING)");
 			break;
 		case sendlogic::IssMx:
 			error += tr("Не выбран MX-сервер и не включено автоопределение");
@@ -851,6 +903,10 @@ bool CheckOrWarn(sendlogic::CheckKind kind) {
 	if (kind != sendlogic::KindPreview && Form1->smtpDialogPage &&
 		Form1->smtpDialogPage->Dirty())
 		Form1->smtpDialogPage->BeforeSwitch();
+	// 3.8: an unsaved user macro would be missing from the letters; a failed
+	// save stops the start.
+	if (Form10 && Form10->UserDirty() && !Form10->UserBeforeSwitch(false))
+		return false;
 	String problems = Check(kind);
 	if (problems.IsEmpty())
 		return true;
@@ -859,16 +915,23 @@ bool CheckOrWarn(sendlogic::CheckKind kind) {
 }
 
 String RANGE(String Text) {
-	int forRand;
-	int first, last;
+	// 3.8: "10-5" is taken as 5-10 and the span is counted in 64 bits:
+	// a reversed or huge range made myRand() loop forever.
 	String ret;
 	try {
 		int find = Text.Pos("-");
-		first = StrToInt(Text.SubString(1, find - 1));
+		long long first = StrToInt64(Text.SubString(1, find - 1).Trim());
 		Text.Delete(1, find);
-		last = StrToInt(Text);
-		forRand = last - first + 1;
-		ret = IntToStr(first + myRand(forRand));
+		long long last = StrToInt64(Text.Trim());
+		if (last < first) {
+			long long swap = first;
+			first = last;
+			last = swap;
+		}
+		long long span = last - first + 1;
+		if (span > 2000000000LL)
+			span = 2000000000LL;
+		ret = IntToStr(first + myRand((int)span));
 	}
 	catch (...) {
 		//
@@ -978,7 +1041,7 @@ String DATE_TIME(String Text) {
 			weekString = "Fri";
 		if (week == 6)
 			weekString = "Sat";
-		if (week == 7)
+		if (week == 0) // 3.8: DayOfWeek() is 1 on Sunday, so Sunday is 0
 			weekString = "Sun";
 		if (mm == 1)
 			mounthString = "Jan";
@@ -991,9 +1054,9 @@ String DATE_TIME(String Text) {
 		if (mm == 5)
 			mounthString = "May";
 		if (mm == 6)
-			mounthString = "June";
+			mounthString = "Jun"; // 3.8: RFC 5322 names
 		if (mm == 7)
-			mounthString = "July";
+			mounthString = "Jul";
 		if (mm == 8)
 			mounthString = "Aug";
 		if (mm == 9)
@@ -1170,57 +1233,23 @@ String RND_ALL(String Text) {
 }
 
 String RND_SYMBOLS(String Text) {
+	// "key;from-to": key 0 repeats one symbol (3.8: without the digit that was
+	// put before every symbol), 1 takes random symbols of the set.
 	String backUp = Text;
-	int find;
-	int first, end;
-	int key;
-	String mass;
-	WaitForSingleObject(hMutex[200][18], INFINITE);
-	mass = Form1->RichEdit9->Lines->operator[](0);
-	ReleaseMutex(hMutex[200][18]);
-	String text = Text;
-	String all = "";
-	bool good = true;
 	try {
-		key = StrToInt(text.SubString(1, 1));
-		text.Delete(1, 2);
-		find = text.Pos("-");
-		if (find > 0) {
-			first = StrToInt(text.SubString(1, find - 1));
-			text.Delete(1, find);
-			end = StrToInt(text);
-			if (first > end)
-				first = end;
-			if (key == 0) {
-				int randInt = first + rand() % (end - first + 1);
-				int randItem = 1 + rand() % mass.Length();
-				for (int i = 0; i < randInt; i++) {
-					all += IntToStr(randItem);
-					all += mass[randItem];
-				};
-			}
-			else {
-				int randInt = first + rand() % (end - first + 1);
-				int randItem;
-				int len;
-				for (int i = 0; i < randInt; i++) {
-					len = mass.Length();
-					randItem = 1 + rand() % len;
-					// all+=IntToStr(len);
-					// all+=";";
-					// all+=IntToStr(randItem);
-					all += mass[randItem];
-				};
-			};
-		}
-		else {
+		int key = StrToInt(Text.SubString(1, 1));
+		String range = Text.SubString(3, Text.Length() - 2);
+		int dash = range.Pos("-");
+		if (dash < 1)
 			return backUp;
-		}
+		int first = StrToInt(range.SubString(1, dash - 1));
+		int end = StrToInt(range.SubString(dash + 1, range.Length() - dash));
+		return WStr(macrogen::RndSymbols(WOf(g_rndSymbols), key == 0, first, end,
+			MacroRand));
 	}
 	catch (...) {
 		return backUp;
 	}
-	return all;
 }
 
 String MULTI(String a) {
@@ -1330,6 +1359,9 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 		}
 		outText.Delete(find2, 2);
 		macros = outText.SubString(find, find2 - find);
+		// 3.8: OR, GET, MULTI and others change `macros` in place; new
+		// handlers compare this copy.
+		const String macroName = macros;
 		try {
 			if (macros.Compare("STR_INVIS") == 0) {
 				outText.Delete(find, macros.Length());
@@ -1423,7 +1455,8 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 				if (tempFind > 0) {
 					macros = macros.SubString(1, tempFind - 1);
 				}
-				outText.Insert(MacrosGet(macros), find);
+				outText.Insert(td->noNetwork ? String("[GET ") + macros + "]" :
+					MacrosGet(macros), find);
 			}
 		}
 		catch (...) {
@@ -1496,6 +1529,70 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			WriteLog(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса MESSAGE"));
 		}
+		// ---- 3.8 macros (compare macroName, see above) ----
+		try {
+			if (macroName.Compare("EMAIL") == 0) {
+				outText.Delete(find, macroName.Length());
+				temp = DeleteRN(recipient);
+				tempFind = temp.Pos(";");
+				if (tempFind > 0)
+					temp = temp.SubString(1, tempFind - 1);
+				outText.Insert(temp.Trim(), find);
+			}
+			else if (macroName.SubString(1, 15).Compare("RECIPIENT_NAME(") == 0) {
+				outText.Delete(find, macroName.Length());
+				temp = DeleteRN(recipient);
+				tempFind = temp.Pos(";");
+				temp = tempFind > 0 ? temp.SubString(tempFind + 1,
+					temp.Length() - tempFind).Trim() : String();
+				if (temp.IsEmpty()) { // no name in the base: the default text
+					temp = macroName.SubString(16, macroName.Length() - 15);
+					if (temp.Length() > 0 && temp[temp.Length()] == L')')
+						temp.Delete(temp.Length(), 1);
+				}
+				outText.Insert(temp, find);
+			}
+			else if (macroName.Compare("DATE") == 0 ||
+				macroName.SubString(1, 5).Compare("DATE(") == 0) {
+				outText.Delete(find, macroName.Length());
+				String args = macroName.Length() > 5 ?
+					macroName.SubString(6, macroName.Length() - 6) : String();
+				std::wstring format;
+				int offset = 0;
+				if (macrogen::ParseDateArgs(WOf(args), format, offset))
+					outText.Insert(WStr(macrogen::FormatDate(format, MacroNow(),
+						offset)), find);
+				else
+					WriteLog(td->IndexCompany, td->nameCompany,
+						tr("Неверный макрос: ") + macroName);
+			}
+			else if (macroName.Compare("MESSAGE_ID") == 0 ||
+				macroName.SubString(1, 11).Compare("MESSAGE_ID(") == 0) {
+				outText.Delete(find, macroName.Length());
+				String client = macroName.Length() > 11 ?
+					macroName.SubString(12, macroName.Length() - 12) :
+					String("random");
+				outText.Insert(String(macrogen::MessageId(
+					AnsiString(client).c_str(),
+					AnsiString(DecodingFromAddress).c_str(), MacroRand,
+					MacroNow()).c_str()), find);
+			}
+			else if (macroName.Compare("UUID") == 0) {
+				outText.Delete(find, macroName.Length());
+				outText.Insert(String(macrogen::Uuid(MacroRand).c_str()), find);
+			}
+			else if (macroName.SubString(1, 13).Compare("RND_BOUNDARY(") == 0) {
+				outText.Delete(find, macroName.Length());
+				String client = macroName.SubString(14, macroName.Length() - 14);
+				outText.Insert(String(macrogen::Boundary(
+					AnsiString(client).c_str(), MacroRand, MacroNow()).c_str()),
+					find);
+			}
+		}
+		catch (...) {
+			WriteLog(td->IndexCompany, td->nameCompany,
+				tr("Ошибка в расшифровке макроса ") + macroName);
+		}
 		try {
 			if (macros.Compare("FROM_ADDRESS") == 0) {
 				outText.Delete(find, macros.Length());
@@ -1528,7 +1625,8 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 		}
 		try {
 			if (macros.SubString(1, 8).Compare("BOUNDARY") == 0) {
-				outText.Delete(find, 8);
+				// 3.8: the whole name; {%BOUNDARY2%} used to leave its "2".
+				outText.Delete(find, macros.Length());
 				macros.Delete(1, 8);
 				if (macros.Length() > 0) {
 					n1 = StrToInt(macros);
@@ -1622,45 +1720,38 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 				tr("Ошибка в расшифровке макроса RND_SYMBOLS"));
 		}
 		try {
-			if (macros.SubString(1, 5).Compare("USER_") == 0) {
-				outText.Delete(find, macros.Length());
+			if (macroName.SubString(1, 5).Compare("USER_") == 0) {
+				outText.Delete(find, macroName.Length());
 				int rez;
 				int skip;
-				int no = 0;
-				for (int k = 0; k < td->tHeaderSettings.tUserMacrosCount; k++) {
-					temp = macros;
-					if (temp.SubString(1,
-						5 + td->tHeaderSettings.tUserMacrosName[k].Length())
-						.Compare("USER_" + td->tHeaderSettings.tUserMacrosName
-						[k]) == 0) {
-						WaitForSingleObject(MacrosMutex[td->IndexCompany][k],
-							INFINITE);
-						try {
-							temp.Delete(1,
-								5 + td->tHeaderSettings.tUserMacrosName[k]
-								.Length() + 1);
-							rez = StrToInt(temp.SubString(1, 1)); // ключ 0,1,2
-							temp.Delete(1, 2);
-							tempFind = temp.Pos(")");
-							if (tempFind > 0) {
-								skip = StrToInt
-									(temp.SubString(1, tempFind - 1));
-							}
-							else {
-								skip = StrToInt
-									(temp.SubString(1, tempFind - 1));
-							}
-							temp1 = USER(td->tHeaderSettings, k, rez, skip,
-								td->DynLoadUserMacros, td->IndexCompany);
-						}
-						catch (...) {
-							temp1 = "";
-						}
-						ReleaseMutex(MacrosMutex[td->IndexCompany][k]);
+				temp1 = ""; // 3.8: an unknown name gives nothing (was a stale value)
+				// 3.8: the exact name (COLOR no longer answers USER_COLORS).
+				std::vector<std::wstring> names;
+				for (int k = 0; k < td->tHeaderSettings.tUserMacrosCount; k++)
+					names.push_back(WOf(td->tHeaderSettings.tUserMacrosName[k]));
+				int k = macrogen::MatchUserMacro(WOf(macroName), names);
+				if (k >= 0) {
+					// MacrosMutex/MacrosMemory hold 100 per campaign: the macros
+					// after the 100th share the last mutex and are read from
+					// their files (3.7 reached into the next campaign's row).
+					HANDLE mutex = MacrosMutex[td->IndexCompany][k < 100 ? k : 99];
+					temp = macroName;
+					WaitForSingleObject(mutex, INFINITE);
+					try {
+						temp.Delete(1,
+							5 + td->tHeaderSettings.tUserMacrosName[k].Length() + 1);
+						rez = StrToInt(temp.SubString(1, 1)); // key 0, 1, 2
+						temp.Delete(1, 2);
+						tempFind = temp.Pos(")");
+						skip = StrToInt(temp.SubString(1, tempFind - 1));
+						temp1 = USER(td->tHeaderSettings, k, rez, skip,
+							td->DynLoadUserMacros && k < 100, td->IndexCompany,
+							td->keepUserMacros);
 					}
-					else {
-						no++;
-					};
+					catch (...) {
+						temp1 = "";
+					}
+					ReleaseMutex(mutex);
 				}
 				outText.Insert(temp1, find);
 			}
@@ -1884,6 +1975,108 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 	}
 	delete list;
 	return outText;
+}
+
+// ---- 3.8: what a macro gives, for the "Macros" window ------------------------
+
+// The user macros of a campaign folder into td: names, paths and counters.
+void ListUserMacros(const String &campaignPath, ThreadData *td) {
+	TSearchRec Search;
+	HeaderSettings &h = td->tHeaderSettings;
+	h.tUserMacrosCount = 0;
+	String path = campaignPath + "\\Macros";
+	if (FindFirst(path + "\\*", faDirectory, Search) == 0) {
+		do {
+			if (Search.Name == "." || Search.Name == "..")
+				continue;
+			if (h.tUserMacrosCount >= 1000)
+				break;
+			h.tUserMacrosIndex[h.tUserMacrosCount] = 0;
+			h.tSkipUserMacros[h.tUserMacrosCount] = 1;
+			h.tRandomUserMacros[h.tUserMacrosCount] = -1;
+			h.tUserMacrosName[h.tUserMacrosCount] = Search.Name;
+			h.tUserMacrosPath[h.tUserMacrosCount] = path + "\\" + Search.Name;
+			h.tUserMacrosCount++;
+		}
+		while (FindNext(Search) == 0);
+		FindClose(Search);
+	}
+}
+
+// The memory copies of the campaign user macros, as Start loads them.
+// Only for /uishots macrostest.
+void LoadUserMacroMemory(int company) {
+	if (company < 0 || company >= 200)
+		return;
+	String path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		Form1->companies[company] + "\\Macros";
+	TSearchRec Search;
+	int index = 0;
+	if (FindFirst(path + "\\*", faDirectory, Search) == 0) {
+		do {
+			if (Search.Name == "." || Search.Name == "..")
+				continue;
+			if (index >= 100)
+				break;
+			try {
+				MacrosMemory[company][index]->LoadFromFile(path + "\\" +
+					Search.Name);
+			}
+			catch (...) {
+				//
+			}
+			index++;
+		}
+		while (FindNext(Search) == 0);
+		FindClose(Search);
+	}
+}
+
+String PickItem(TComboBox *box) {
+	if (box->ItemIndex >= 0 && box->ItemIndex < box->Items->Count)
+		return box->Items->Strings[box->ItemIndex];
+	return box->Items->Count ? box->Items->Strings[0] : String();
+}
+
+String ExpandMacroSample(const String &text, int company, SampleMode mode) {
+	if (!Form1 || company < 0 || company != Form1->nowIndexCompany)
+		return text;
+	ThreadData *td = new ThreadData();
+	String result = text;
+	try {
+		td->IndexCompany = company;
+		td->nameCompany = Form1->companies[company];
+		td->keepUserMacros = mode == SamplePreview;
+		td->noNetwork = mode == SamplePreview;
+		td->DynLoadUserMacros = mode == SampleSend &&
+			Form1->Ini->ReadBool("Form10", "CheckBox1", false);
+		ListUserMacros(ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+			Form1->companies[company], td);
+		String recipient = tr("ivan.petrov@example.com;Иван Петров");
+		if (Form1->ComboBox4->ItemIndex >= 0)
+			recipient = PickItem(Form1->ComboBox4);
+		td->recipients = recipient.Pos(";") > 0 ?
+			recipient.SubString(1, recipient.Pos(";") - 1) : recipient;
+		String boundary[9];
+		String fromName = DecodingMacros(PickItem(Form1->ComboBox1), "", "", "",
+			"", "", boundary, "127.0.0.1", recipient, td);
+		String fromAddress = DecodingMacros(PickItem(Form1->ComboBox2), "",
+			fromName, "", "", "", boundary, "127.0.0.1", recipient, td);
+		String subject = DecodingMacros(PickItem(Form1->ComboBox3), "", fromName,
+			fromAddress, "", "", boundary, "127.0.0.1", recipient, td);
+		String encoding = PickItem(Form1->ComboBox7);
+		for (int b = 0; b < 9; b++)
+			boundary[b] = DecodingMacros(Form1->Edit11->Text, "", fromName,
+				fromAddress, subject, encoding, boundary, "127.0.0.1", recipient,
+				td);
+		result = DecodingMacros(text, tr("Текст письма"), fromName, fromAddress,
+			subject, encoding, boundary, "127.0.0.1", recipient, td);
+	}
+	catch (Exception &e) {
+		result = e.Message;
+	}
+	delete td;
+	return result;
 }
 
 String AutoDetected(UnicodeString domain) {
@@ -3248,6 +3441,7 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		// it is first set, and a garbage pointer there crashed the preview.
 		globalTd[i][h] = new ThreadData();
 		td = globalTd[i][h];
+		td->keepUserMacros = Form1->Preview; // 3.8: a preview changes no files
 		if (h == 0)
 			LoadDkimKeys(i); // DKIM keys are re-read on every campaign start
 		if (Form1->ComboBox22->ItemIndex == 0) {
@@ -3371,26 +3565,8 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		temp->Clear();
 		td->CountFullBase = countBase;
 		// Загружаем пользовательские макросы
-		TSearchRec Search;
-		td->tHeaderSettings.tUserMacrosCount = 0;
 		temp->Clear();
-		AnsiString Path = Data.Path + "\\Macros";
-		if (FindFirst(Path + "\\*", faDirectory, Search) == 0) {
-			do {
-				if (Search.Name == "." || Search.Name == "..")
-					continue;
-				td->tHeaderSettings.tUserMacrosIndex
-					[td->tHeaderSettings.tUserMacrosCount] = 0;
-				td->tHeaderSettings.tUserMacrosName
-					[td->tHeaderSettings.tUserMacrosCount] = Search.Name;
-				td->tHeaderSettings.tUserMacrosPath
-					[td->tHeaderSettings.tUserMacrosCount] =
-					Data.Path + "\\Macros\\" + Search.Name;
-				td->tHeaderSettings.tUserMacrosCount++;
-			}
-			while (FindNext(Search) == 0);
-			FindClose(Search);
-		};
+		ListUserMacros(Data.Path, td); // 3.8: shared with the window samples
 		delete temp;
 		// Загружаем фильтры
 		td->CountFiltes = countFilters;
@@ -4260,6 +4436,8 @@ int TForm1::LoadVCL(int i) {
 	catch (...) {
 		ComboBox4->Items->Clear();
 	}
+	bool codingCreated = EnsureCodingList(ExtractFileDir(ParamStr(0)) +
+		"\\Categories\\" + companies[i] + "\\Options\\coding.txt");
 	try {
 		ComboBox7->Items->LoadFromFile(ExtractFileDir(ParamStr(0)) +
 			"\\Categories\\" + companies[i] + "\\Options\\coding.txt");
@@ -4293,8 +4471,11 @@ int TForm1::LoadVCL(int i) {
 			ComboBox4->ItemIndex = Ini->ReadInteger("ComboBox", "4", 0);
 		if (ComboBox7->Items->Count < 1)
 			Ini->WriteInteger("ComboBox", "7", -1);
-		else
+		else {
+			if (codingCreated) // 3.8: a list made just now starts selected
+				Ini->WriteInteger("ComboBox", "7", 0);
 			ComboBox7->ItemIndex = Ini->ReadInteger("ComboBox", "7", 0);
+		}
 		if (ComboBox13->Items->Count < 1)
 			Ini->WriteInteger("ComboBox", "13", -1);
 		else
@@ -4534,6 +4715,28 @@ int TForm1::LoadListView() {
 	return 0;
 }
 
+// 3.8: {%ENCODING%} takes its values from Options\\coding.txt; campaigns made
+// before had none, so every Start stopped at "no encoding selected".
+// true when the file was created now.
+bool EnsureCodingList(const String &file) {
+	if (FileExists(file))
+		return false;
+	TStringList *list = new TStringList;
+	bool made = false;
+	try {
+		list->Add("windows-1251");
+		list->Add("utf-8");
+		list->Add("koi8-r");
+		list->SaveToFile(file);
+		made = true;
+	}
+	catch (Exception &e) {
+		//
+	}
+	delete list;
+	return made;
+}
+
 int TForm1::CreateNewEmptyCompany(String path) // Создаем пустой проект
 {
 	TStringList *temp = new TStringList;
@@ -4580,6 +4783,7 @@ int TForm1::CreateNewEmptyCompany(String path) // Создаем пустой п
 	};
 	temp->SaveToFile(path + "Options\\Encoding.txt");
 	temp->Clear();
+	EnsureCodingList(path + "Options\\coding.txt"); // 3.8: {%ENCODING%} list
 	for (int i = 37; i < 40; i++) {
 		temp->Append(RichEdit3->Lines->operator[](i));
 	};
@@ -4854,7 +5058,22 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	// 3.7: the campaign SMTP dialog tab gets the HELO name; the EHLO/HELO
 	// choice is now a step of the dialog.
 	smtpDialogPage = new TSmtpDialogPage(this, PageControl1, Label7, Edit5);
+	// 3.8: Ctrl+Space lists the macros of the catalog, in the header too.
+	{
+		std::vector<macrocat::Completion> list = macrocat::Completions();
+		SynCompletionProposal1->ItemList->Clear();
+		SynCompletionProposal1->InsertList->Clear();
+		for (size_t c = 0; c < list.size(); c++) {
+			SynCompletionProposal1->ItemList->Add(String(list[c].name.c_str()));
+			SynCompletionProposal1->InsertList->Add(WStr(list[c].code));
+		}
+		SynCompletionProposal1->AddEditor(SynEdit2);
+	}
+	g_rndSymbols = RichEdit9->Lines->Count ? RichEdit9->Lines->Strings[0] :
+		String();
 	ComboBox5->Visible = false;
+	// 3.8: boundary and encodings moved into the "Macros" window.
+	TabSheet15->TabVisible = false;
 	CheckBox10->Top = 119; // the row the HELO name had
 	GroupBox20->Height = GroupBox20->Height - 30;
 	GroupBoxDkim->Top = GroupBoxDkim->Top - 30;
@@ -4943,6 +5162,8 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 		if (companies[i].Compare(TreeView1->Selected->Text) == 0) {
 			if (smtpDialogPage)
 				smtpDialogPage->BeforeSwitch();
+			if (Form10) // 3.8: an unsaved user macro of the old campaign
+				Form10->UserBeforeSwitch();
 			nowIndexCompany = i;
 			WaitForSingleObject(hMutex[200][47], INFINITE);
 			IndexCompanyLogs = nowIndexCompany;
@@ -4963,6 +5184,8 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 			FillTlsProfiles();
 			if (smtpDialogPage)
 				smtpDialogPage->Load();
+			if (Form10 && Form10->Visible)
+				Form10->CampaignChanged();
 			// Memo1->Clear();
 			// ReleaseMutex(hMutex[0]);
 			break;
@@ -5228,6 +5451,12 @@ void __fastcall TForm1::FormClose(TObject *Sender, TCloseAction &Action) {
 	SynEdit2Exit(Form1);
 	if (smtpDialogPage)
 		smtpDialogPage->BeforeSwitch();
+	// 3.8: "save" was answered but the user macro could not be saved: stay open
+	if (Form10 && !Form10->UserBeforeSwitch(false))
+		Action = caNone;
+	// RDM closes with the Macros window open: keep its place
+	if (Action != caNone && Form10 && Form10->Visible)
+		Form10->SavePlace();
 }
 // ---------------------------------------------------------------------------
 
@@ -5272,6 +5501,8 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 					do {
 						if (Search.Name == "." || Search.Name == "..")
 							continue;
+						if (indexMacros >= 100) // 3.8: MacrosMemory holds 100 per campaign
+							break;
 						try {
 							MacrosMemory[indexCompany][indexMacros++]
 								->LoadFromFile
@@ -5610,6 +5841,8 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 							do {
 								if (Search.Name == "." || Search.Name == "..")
 									continue;
+								if (indexMacros >= 100) // 3.8: MacrosMemory holds 100 per campaign
+									break;
 								try {
 									MacrosMemory[indexCompany][indexMacros++]
 										->LoadFromFile
@@ -5869,6 +6102,8 @@ void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
 							do {
 								if (Search.Name == "." || Search.Name == "..")
 									continue;
+								if (indexMacros >= 100) // 3.8: MacrosMemory holds 100 per campaign
+									break;
 								try {
 									MacrosMemory[indexCompany][indexMacros++]
 										->LoadFromFile
@@ -6057,6 +6292,8 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 						do {
 							if (Search.Name == "." || Search.Name == "..")
 								continue;
+							if (indexMacros >= 100) // 3.8: MacrosMemory holds 100 per campaign
+								break;
 							try {
 								MacrosMemory[indexCompany][indexMacros++]
 									->LoadFromFile
@@ -6541,15 +6778,20 @@ void __fastcall TForm1::SpeedButton36Click(TObject *Sender) {
 
 
 void __fastcall TForm1::SpeedButton7Click(TObject *Sender) {
+	// 3.8: the "Macros" window inserts into the editor of this tab.
 	if (nowIndexCompany >= 0) {
 		Form10->indexCompany = nowIndexCompany;
-		Form10->Show();
+		Form10->OpenFor(PageControl2->ActivePageIndex == 1 ? 1 : 0);
 	};
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton15Click(TObject *Sender) {
-	SpeedButton7Click(Form1);
+	// the "Macros" button of the header tab
+	if (nowIndexCompany >= 0) {
+		Form10->indexCompany = nowIndexCompany;
+		Form10->OpenFor(1);
+	};
 }
 // ---------------------------------------------------------------------------
 
@@ -7864,6 +8106,8 @@ void TForm1::ApplyTheme() {
 	}
 	if (smtpDialogPage)
 		smtpDialogPage->ApplyTheme();
+	if (Form10)
+		Form10->ApplyTheme();
 	theme::RestyleAllRichEdits();
 	ShowChangeLog();
 	theme::FillTreeIcons(ImageList1);
@@ -8008,6 +8252,8 @@ void TForm1::ApplyLanguage() {
 	SetStatsLabels();
 	if (smtpDialogPage)
 		smtpDialogPage->RefreshTexts();
+	if (Form10)
+		Form10->RefreshTexts();
 	FillTlsProfiles();
 	if (StringGrid3->Visible)
 		FillCampaignSummaryNames();

@@ -23,9 +23,16 @@ __published:	// IDE-managed Components
 	void __fastcall ComboBox1Change(TObject *Sender);
 	void __fastcall SpeedButton1Click(TObject *Sender);
 private:	// User declarations
+	String checked_;
+	void FillMacros();
 public:		// User declarations
 	__fastcall TForm17(TComponent* Owner);
 	int indexCompany;
+	bool AutoConfirm; // /uishots: no questions, same names are replaced
+	// Shows the window for the campaign with checkedMacro already checked.
+	void OpenFor(int company, const String &checkedMacro);
+	// Copies the checked macros into the checked campaigns; files copied.
+	int CopyChecked();
 };
 //---------------------------------------------------------------------------
 extern PACKAGE TForm17 *Form17;

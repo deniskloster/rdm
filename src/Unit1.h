@@ -539,5 +539,14 @@ public:		// User declarations
 };
 //---------------------------------------------------------------------------
 extern PACKAGE TForm1 *Form1;
+// 3.8: the "Macros" window. SamplePreview leaves user macro files and memory
+// as they are and makes no GET request; SampleSend works like a letter (only
+// for /uishots macrostest).
+enum SampleMode { SamplePreview, SampleSend };
+// The text through DecodingMacros as a letter of the current campaign with a
+// sample recipient; another campaign -> the text as is.
+String ExpandMacroSample(const String &text, int company, SampleMode mode);
+void LoadUserMacroMemory(int company);
+String MacrosGet(String url);
 //---------------------------------------------------------------------------
 #endif

@@ -153,6 +153,8 @@ void SelectFirstCampaign() {
 void ShotMainTabs(const String &prefix) {
 	TPageControl *pages = Form1->PageControl2;
 	for (int i = 0; i < pages->PageCount; i++) {
+		if (!pages->Pages[i]->TabVisible) // 3.8: the old "Macros" tab
+			continue;
 		pages->ActivePageIndex = i;
 		Pump(250);
 		if (pages->ActivePage == Form1->TabSheet3) {
@@ -201,6 +203,8 @@ void LogPoints() {
 	RECT win;
 	GetWindowRect(Form1->Handle, &win);
 	for (int i = 0; i < pages->PageCount; i++) {
+		if (!pages->Pages[i]->TabVisible)
+			continue;
 		TRect r = pages->TabRect(i);
 		TPoint p = pages->ClientToScreen(TPoint((r.Left + r.Right) / 2,
 			(r.Top + r.Bottom) / 2));
@@ -236,6 +240,7 @@ void LogPoints() {
 	}
 	LogPoint("Editor", Form1->SynEdit1);
 	LogPoint("ThemeBtn", Form1->ThemeBtn);
+	LogPoint("MacrosBtn", Form1->SpeedButton7); // 3.8
 }
 
 struct Dialog {
@@ -290,6 +295,65 @@ void ShotDialogs(const String &prefix) {
 		d.form->Hide();
 		d.form->OnShow = onShow;
 		Pump(100);
+	}
+	// 3.8: the "Macros" window with a constructor, the campaign boundary
+	// format and the user macros tab (a temporary macro, deleted after).
+	if (company >= 0) {
+		try {
+			Form10->AutoConfirm = true;
+			Form10->OpenFor(0);
+			Pump(300);
+			// click points of the window, relative to the main window (step.ps1)
+			for (int k = 0; k < Form10->List->Items->Count; k++)
+				if (Form10->List->Items->Strings[k] == "RND_ALL") {
+					TRect r = Form10->List->ItemRect(k);
+					LogPoint("MacroRndAll", Form10->List, (r.Left + r.Right) / 2,
+						(r.Top + r.Bottom) / 2);
+				}
+			LogPoint("MacroInsert", Form10->InsertBtn);
+			LogPoint("MacroClose", Form10->CloseBtn);
+			LogPoint("MacroCode", Form10->CodeEdit);
+			TControl *lastEdit = NULL; // RND_ALL: the "to" field
+			for (int k = 0; k < Form10->ParamPanel->ControlCount; k++)
+				if (dynamic_cast<TEdit *>(Form10->ParamPanel->Controls[k]))
+					lastEdit = Form10->ParamPanel->Controls[k];
+			if (lastEdit)
+				LogPoint("MacroTo", lastEdit);
+			for (int k = 0; k < 2; k++) {
+				TRect r = Form10->Pages->TabRect(k);
+				LogPoint("MacroTab" + IntToStr(k), Form10->Pages, (r.Left + r.Right) / 2,
+					(r.Top + r.Bottom) / 2);
+			}
+			Form10->SelectMacro("BOUNDARY");
+			Pump(200);
+			Capture(Form10, prefix + "dlg10_boundary");
+			Form10->SelectMacro("MESSAGE_ID");
+			Pump(200);
+			Capture(Form10, prefix + "dlg10_msgid");
+			Form10->SelectMacro("OR");
+			Pump(200);
+			Capture(Form10, prefix + "dlg10_or");
+			String file = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+				Form1->companies[company] + "\\Macros\\RDMSHOT";
+			Form10->CreateUserMacro("RDMSHOT", "Anna\r\nBoris\r\nVera");
+			Pump(200);
+			LogPoint("MacroNew", Form10->NewBtn);
+			LogPoint("MacroName", Form10->NameEdit);
+			LogPoint("MacroLines", Form10->UserEditor);
+			LogPoint("MacroSave", Form10->SaveBtn);
+			LogPoint("MacroDelete", Form10->DeleteBtn);
+			Capture(Form10, prefix + "dlg10_user");
+			Form10->SelectUserMacro("RDMSHOT");
+			Form10->DeleteUserClick(NULL);
+			DeleteFile(file);
+			Form10->SelectMacro("RND_ALL");
+			Form10->Hide();
+			Form10->AutoConfirm = false;
+			Pump(100);
+		}
+		catch (Exception &e) {
+			Log("error dlg10 views: " + e.Message);
+		}
 	}
 	// Settings are a view on the right side of the main window.
 	try {
@@ -677,6 +741,32 @@ private:
 			}
 			else if (arg.Pos("helo=") == 1)
 				Form1->Edit5->Text = arg.SubString(6, 200);
+			else if (arg.Pos("boundary=") == 1) { // 3.8: campaign boundary format
+				Form1->Edit11->Text = "{%RND_BOUNDARY(" + arg.SubString(10, 50) +
+					")%}";
+				Log("sendtest boundary " + Form1->Edit11->Text);
+			}
+			else if (arg.Pos("header=") == 1) { // 3.8: header template from a file
+				TStringList *h = new TStringList;
+				try {
+					h->LoadFromFile(arg.SubString(8, 500));
+					if (Form1->CheckListBox2->Items->Count) {
+						Form1->CheckListBox2->ItemIndex = 0;
+						Form1->CheckListBox2Click(Form1->CheckListBox2);
+						for (int k = 0; k < Form1->CheckListBox2->Items->Count; k++)
+							Form1->CheckListBox2->Checked[k] = k == 0;
+						Form1->CheckListBox2ClickCheck(Form1->CheckListBox2);
+						Form1->SynEdit2->ReadOnly = false;
+						Form1->SynEdit2->Text = h->Text;
+						Form1->SynEdit2Exit(Form1->SynEdit2);
+					}
+					Log("sendtest header " + IntToStr(h->Count) + " lines");
+				}
+				catch (Exception &e) {
+					Log("sendtest header error " + e.Message);
+				}
+				delete h;
+			}
 			else if (arg.Pos("mx=") == 1 || SameText(arg, "automx")) {
 				Form1->ComboBox22->ItemIndex = 1; // straight to the MX
 				Form1->CheckBox25->Checked = false;
@@ -1110,6 +1200,602 @@ private:
 		Log("tlsdetach done");
 	}
 
+	// ---- 3.8: /uishots <dir> macrostest --------------------------------------
+	int macroFails;
+
+	void MacroCheck(const String &what, bool ok, const String &got) {
+		Log(String("macrostest ") + (ok ? "PASS " : "FAIL ") + what + " [" +
+			got + "]");
+		if (!ok)
+			macroFails++;
+	}
+
+	static String CampaignDir() {
+		return ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+			Form1->companies[Form1->nowIndexCompany];
+	}
+
+	static void WriteMacro(const String &name, const String &text) {
+		ForceDirectories(CampaignDir() + "\\Macros");
+		TStringList *l = new TStringList;
+		l->Text = text;
+		l->SaveToFile(CampaignDir() + "\\Macros\\" + name, TEncoding::Unicode);
+		delete l;
+	}
+
+	static int FileLines(const String &file) {
+		TStringList *l = new TStringList;
+		int n = -1;
+		try {
+			l->LoadFromFile(file);
+			n = l->Count;
+		}
+		catch (Exception &) {
+		}
+		delete l;
+		return n;
+	}
+
+	String Sample(const String &text) {
+		return ExpandMacroSample(text, Form1->nowIndexCompany, SamplePreview);
+	}
+
+	void UseRecipient(const String &line) {
+		Form1->ComboBox4->Items->Add(line);
+		Form1->ComboBox4->ItemIndex = Form1->ComboBox4->Items->Count - 1;
+	}
+
+	// The engine: new macros and E4-E13. The caller backs up and restores the
+	// campaign folder.
+	void MacrosEngineTest() {
+		int c = Form1->nowIndexCompany;
+		String s;
+		Form1->ComboBox4->ItemIndex = -1;
+		s = Sample("{%EMAIL%}");
+		MacroCheck("EMAIL of the sample recipient", s == "ivan.petrov@example.com" ||
+			s == "john.smith@example.com", s);
+		UseRecipient("x@example.test");
+		s = Sample("{%RECIPIENT_NAME(Friend)%}");
+		MacroCheck("RECIPIENT_NAME(Friend) without a name", s == "Friend", s);
+		s = Sample("{%RECIPIENT_NAME%}");
+		MacroCheck("RECIPIENT_NAME without a name stays empty", s == "", s);
+		UseRecipient("y@example.test;Anna");
+		s = Sample("{%RECIPIENT_NAME(Friend)%}");
+		MacroCheck("RECIPIENT_NAME(Friend) with a name", s == "Anna", s);
+		s = Sample("{%EMAIL%}");
+		MacroCheck("EMAIL of the test recipient", s == "y@example.test", s);
+		s = Sample("{%DATE(dd.mm.yyyy;+1)%}");
+		MacroCheck("DATE +1", s == FormatDateTime("dd.mm.yyyy", Now() + 1), s);
+		s = Sample("{%DATE(dd.mm.yyyy;abc)%}");
+		MacroCheck("DATE with a bad offset gives nothing", s == "", s);
+		String addr = Sample("{%FROM_ADDRESS%}");
+		String dom = "localhost";
+		if (addr.Pos("@") > 0) {
+			dom = addr.SubString(addr.Pos("@") + 1, addr.Length());
+			if (dom.Pos(">") > 0)
+				dom = dom.SubString(1, dom.Pos(">") - 1);
+			dom = dom.Trim();
+		}
+		s = Sample("{%MESSAGE_ID(outlook)%}");
+		MacroCheck("MESSAGE_ID(outlook) with the sender domain " + dom,
+			s.Pos("<") == 1 && s.Length() > 52 &&
+			s.SubString(s.Length() - dom.Length(), dom.Length() + 1) == dom + ">", s);
+		s = Sample("{%UUID%}");
+		MacroCheck("UUID", s.Length() == 36 && s[15] == L'4', s);
+		s = Sample("{%RND_BOUNDARY(thunderbird)%}");
+		MacroCheck("RND_BOUNDARY(thunderbird)", s.Length() == 36 &&
+			s.SubString(1, 12) == "------------", s);
+		s = Sample("{%MULTI{ab;2-2}%}");
+		MacroCheck("MULTI", s == "abab", s);
+		s = Sample("{%RND_SYMBOLS(0;5-5)%}");
+		bool same = s.Length() == 5;
+		for (int i = 1; i <= s.Length(); i++)
+			same = same && s[i] == s[1] && !(s[i] >= L'0' && s[i] <= L'9');
+		MacroCheck("RND_SYMBOLS(0;5-5): one symbol, no digits (E6)", same, s);
+		String tpl = Form1->Edit11->Text;
+		Form1->Edit11->Text = "fixedb";
+		s = Sample("{%BOUNDARY2%}");
+		MacroCheck("BOUNDARY2 without its digit (E10)", s == "fixedb", s);
+		Form1->Edit11->Text = tpl;
+		s = Sample("{%DATE_TIME(0)%}");
+		String days = "Mon Tue Wed Thu Fri Sat Sun";
+		String months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec";
+		MacroCheck("DATE_TIME: 3-letter weekday and month (E11)",
+			s.Length() > 12 && s.Pos(", ") == 4 &&
+			days.Pos(s.SubString(1, 3)) > 0 && months.Pos(s.SubString(9, 3)) > 0 &&
+			s[12] == L' ', s);
+		DWORD t0 = GetTickCount();
+		s = Sample("{%RANGE(10-5)%}");
+		int v = StrToIntDef(s, -1);
+		MacroCheck("RANGE(10-5) gives 5..10 (E12)", v >= 5 && v <= 10, s);
+		s = Sample("{%RANGE(0-2147483647)%}");
+		MacroCheck("RANGE(0-2147483647) returns (E12)", StrToInt64Def(s, -1) >= 0 &&
+			GetTickCount() - t0 < 5000, s);
+		s = Sample("{%MULTI{ab;1-1}%}{%USER_NOPE(0;1)%}");
+		MacroCheck("an unknown user macro gives nothing (E13)", s == "ab", s);
+		WriteMacro("RDMCOLOR", "x");
+		WriteMacro("RDMCOLORS", "y");
+		s = Sample("{%USER_RDMCOLORS(0;1)%}|{%USER_RDMCOLOR(0;1)%}");
+		MacroCheck("exact user macro names (E5)", s == "y|x", s);
+		WriteMacro("rdm list", "one\r\ntwo");
+		s = Sample("{%USER_rdm list(0;1)%}");
+		MacroCheck("an old name with a space (Review Focus 3)", s == "one", s);
+		WriteMacro("RDMTEST", "a\r\nb\r\nc");
+		String three = "{%USER_RDMTEST(2;1)%}|{%USER_RDMTEST(2;1)%}|"
+			"{%USER_RDMTEST(2;1)%}";
+		String file = CampaignDir() + "\\Macros\\RDMTEST";
+		s = Sample(three);
+		MacroCheck("preview: mode 2 keeps the file (E7)", s == "a|a|a" &&
+			FileLines(file) == 3, s);
+		bool memory = Form1->Ini->ReadBool("Form10", "CheckBox1", false);
+		Form1->Ini->WriteBool("Form10", "CheckBox1", true);
+		LoadUserMacroMemory(c);
+		s = ExpandMacroSample(three, c, SampleSend);
+		MacroCheck("memory + mode 2: next lines, the file empties (E4)",
+			s == "a|b|c" && FileLines(file) == 0, s + " lines " +
+			IntToStr(FileLines(file)));
+		Form1->Ini->WriteBool("Form10", "CheckBox1", memory);
+		s = Sample("{%GET(http://127.0.0.1:9/x)%}");
+		MacroCheck("GET in a sample makes no request", s ==
+			"[GET http://127.0.0.1:9/x]", s);
+		bool header = false;
+		for (int i = 0; i < Form1->SynCompletionProposal1->EditorsCount(); i++)
+			header = header || Form1->SynCompletionProposal1->Editors[i] ==
+				Form1->SynEdit2;
+		MacroCheck("Ctrl+Space in the header editor", header, "");
+		MacroCheck("Ctrl+Space MULTI with ';' (E1)",
+			Form1->SynCompletionProposal1->InsertList->IndexOf(
+			"{%MULTI{text;5-10}%}") >= 0, "");
+		const char *names[] = {"RDMCOLOR", "RDMCOLORS", "rdm list", "RDMTEST"};
+		for (int i = 0; i < 4; i++)
+			DeleteFile(CampaignDir() + "\\Macros\\" + names[i]);
+		// final review #2: user macros after the 100th still work
+		for (int i = 0; i <= 100; i++)
+			WriteMacro(String().sprintf(L"RDMM%03d", i), String().sprintf(L"v%03d", i));
+		s = Sample("{%USER_RDMM100(0;1)%}");
+		MacroCheck("the 101st user macro, from the file (final review #2)",
+			s == "v100", s);
+		Form1->Ini->WriteBool("Form10", "CheckBox1", true);
+		LoadUserMacroMemory(c);
+		s = ExpandMacroSample("{%USER_RDMM100(0;1)%}|{%USER_RDMM000(0;1)%}", c,
+			SampleSend);
+		MacroCheck("the 101st user macro with memory on", s == "v100|v000", s);
+		Form1->Ini->WriteBool("Form10", "CheckBox1", memory);
+		for (int i = 0; i <= 100; i++)
+			DeleteFile(CampaignDir() + "\\Macros\\" + String().sprintf(L"RDMM%03d", i));
+		// E8: a new campaign gets coding.txt
+		String dir = ExtractFileDir(ParamStr(0)) + "\\Categories\\rdm-macrostest";
+		DeleteTree(dir);
+		CreateDir(dir);
+		Form1->CreateNewEmptyCompany(dir + "\\");
+		MacroCheck("a new campaign has coding.txt with 3 charsets (E8)",
+			FileLines(dir + "\\Options\\coding.txt") == 3, "");
+		DeleteTree(dir);
+		// E8: an existing campaign without the file and with [ComboBox] 7=-1
+		String coding = CampaignDir() + "\\Options\\coding.txt";
+		DeleteFile(coding);
+		Form1->Ini->WriteInteger("ComboBox", "7", -1);
+		SelectFirstCampaign();
+		MacroCheck("an old campaign without coding.txt: file made, first selected",
+			FileLines(coding) == 3 && Form1->ComboBox7->ItemIndex == 0, "");
+		MacroCheck("... and Start has no encoding issue",
+			::Check(sendlogic::KindStart).Pos("ENCODING") == 0, "");
+		// Review Focus 2: an own list is not rewritten
+		TStringList *own = new TStringList;
+		own->Add("utf-8");
+		own->SaveToFile(coding);
+		delete own;
+		Form1->Ini->WriteInteger("ComboBox", "7", 0);
+		SelectFirstCampaign();
+		MacroCheck("an own coding.txt and [ComboBox] 7 stay", FileLines(coding) == 1 &&
+			Form1->Ini->ReadInteger("ComboBox", "7", -5) == 0, "");
+		Log("macrostest engine: " + IntToStr(macroFails) + " failed");
+	}
+
+	static void CaretToEnd(Synedit::TSynEdit *e) {
+		e->SelStart = e->Text.Length();
+		e->SelLength = 0;
+	}
+
+	static void SelectText(Synedit::TSynEdit *e, const String &text) {
+		int p = e->Text.Pos(text);
+		e->SelStart = p > 0 ? p - 1 : 0;
+		e->SelLength = p > 0 ? text.Length() : 0;
+	}
+
+	static int Count(const String &text, const String &part) {
+		int n = 0;
+		String s = text;
+		for (int p = s.Pos(part); p > 0; p = s.Pos(part)) {
+			n++;
+			s.Delete(1, p + part.Length() - 1);
+		}
+		return n;
+	}
+
+	void SelectTemplates() {
+		Form1->ShowView(0);
+		Form1->PageControl2->ActivePageIndex = 0;
+		if (Form1->CheckListBox1->Items->Count) {
+			Form1->CheckListBox1->ItemIndex = 0;
+			Form1->CheckListBox1Click(Form1->CheckListBox1);
+		}
+		if (Form1->CheckListBox2->Items->Count) {
+			Form1->CheckListBox2->ItemIndex = 0;
+			Form1->CheckListBox2Click(Form1->CheckListBox2);
+		}
+		Pump(200);
+	}
+
+	// The window: constructor, samples, Insert/Replace, pairs, header.
+	void MacrosWindowTest() {
+		TForm10 *w = Form10;
+		w->AutoConfirm = true;
+		SelectTemplates();
+		Synedit::TSynEdit *body = Form1->SynEdit1, *header = Form1->SynEdit2;
+		w->OpenFor(0);
+		Pump(400);
+		w->SelectMacro("RND_ALL");
+		w->SetParam("to", "12");
+		MacroCheck("window RND_ALL code", w->Code() ==
+			"{%RND_ALL(1;1;1;0;0;10-12)%}", w->Code());
+		TStringList *lines = new TStringList;
+		lines->Text = w->Samples();
+		bool lengths = lines->Count == 3;
+		for (int i = 0; i < lines->Count; i++)
+			lengths = lengths && lines->Strings[i].Length() >= 10 &&
+				lines->Strings[i].Length() <= 12;
+		delete lines;
+		MacroCheck("window RND_ALL: 3 samples of 10-12 chars", lengths, w->Samples());
+		Capture(w, "macros_rnd_all");
+		int before = Count(body->Text, "{%RND_ALL(");
+		CaretToEnd(body);
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Insert puts the code into the letter", body->Text.Pos(
+			"{%RND_ALL(1;1;1;0;0;10-12)%}") > 0, "");
+		SelectText(body, "{%RND_ALL(1;1;1;0;0;10-12)%}");
+		w->CheckSelection();
+		MacroCheck("a selected macro opens for Replace", w->ReplaceMode() &&
+			w->Code() == "{%RND_ALL(1;1;1;0;0;10-12)%}", w->InsertBtn->Caption);
+		w->SetParam("to", "13");
+		w->FormActivate(NULL); // back to the window: the edit stays (review #5)
+		MacroCheck("coming back to the window keeps the changed field",
+			w->Code() == "{%RND_ALL(1;1;1;0;0;10-13)%}" && w->ReplaceMode(),
+			w->Code());
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Replace changes the selected macro",
+			body->Text.Pos("{%RND_ALL(1;1;1;0;0;10-13)%}") > 0 &&
+			body->Text.Pos("{%RND_ALL(1;1;1;0;0;10-12)%}") == 0 &&
+			Count(body->Text, "{%RND_ALL(") == before + 1, "");
+		CaretToEnd(body);
+		body->SelText = "\r\nabc";
+		SelectText(body, "abc");
+		w->SelectMacro("TAG");
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("a pair wraps the selection", body->Text.Pos(
+			"{%TAG_OPEN%}abc{%TAG_CLOSE%}") > 0, "");
+		String nested = "{%OR{a|{%RND_ALL(1;0;0;0;0;3-3)%}}%}";
+		CaretToEnd(body);
+		body->SelText = "\r\n" + nested;
+		String bodyBefore = body->Text;
+		SelectText(body, nested);
+		w->CheckSelection();
+		MacroCheck("a nested OR opens for Replace (Review Focus 1)",
+			w->ReplaceMode() && w->Code() == nested, w->Code());
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Replace without changes keeps the text", body->Text ==
+			bodyBefore, "");
+		w->OpenFor(1);
+		Pump(200);
+		w->SelectMacro("UUID");
+		CaretToEnd(header);
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Insert into the header", header->Text.Pos("{%UUID%}") > 0, "");
+		w->SetTarget(0);
+		int index = Form1->CheckListBox1->ItemIndex;
+		Form1->CheckListBox1->ItemIndex = -1;
+		bodyBefore = body->Text;
+		w->SelectMacro("EMAIL");
+		w->InsertClick(NULL);
+		MacroCheck("no letter chosen: nothing is inserted", body->Text ==
+			bodyBefore, "");
+		Form1->CheckListBox1->ItemIndex = index;
+		Form1->ShowView(3);
+		Pump(200);
+		CaretToEnd(body);
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Insert from the settings view goes back to the letter",
+			Form1->CurrentView() == 0 && body->Text.Pos("{%EMAIL%}") > 0, "");
+		w->SelectMacro("GET");
+		MacroCheck("GET: no request in samples", w->GetBtn->Visible &&
+			!w->MoreBtn->Visible && w->Samples().Pos("http") == 0, w->Samples());
+		// review #9: keyboard Up over a group row goes on to the group above
+		int head = -1;
+		for (int k = 1; k < w->List->Items->Count && head < 0; k++)
+			if (w->List->Items->Objects[k] == NULL && k + 1 < w->List->Items->Count)
+				head = k;
+		w->List->ItemIndex = head + 1;
+		w->List->Perform(WM_KEYDOWN, (WPARAM)VK_UP, (LPARAM)0);
+		MacroCheck("keyboard Up over a group row", head > 1 &&
+			w->List->ItemIndex == head - 1, IntToStr(head) + " -> " +
+			IntToStr(w->List->ItemIndex));
+		// Up with nothing chosen (the search hides the shown macro)
+		w->SelectMacro("GET");
+		w->Search->Text = "UUID";
+		int shown = w->List->ItemIndex;
+		w->List->Perform(WM_KEYDOWN, (WPARAM)VK_UP, (LPARAM)0);
+		MacroCheck("keyboard Up with nothing chosen takes the first macro",
+			shown == -1 && w->List->ItemIndex == 1 && w->Code() == "{%UUID%}",
+			IntToStr(shown) + " -> " + IntToStr(w->List->ItemIndex) + " " + w->Code());
+		w->Search->Text = "";
+		Log("macrostest window: " + IntToStr(macroFails) + " failed so far");
+	}
+
+	// BOUNDARY and ENCODING settings in the window (Task 5).
+	void MacrosSettingsTest() {
+		TForm10 *w = Form10;
+		MacroCheck("the old Macros tab is hidden", !Form1->TabSheet15->TabVisible, "");
+		String tpl = Form1->Edit11->Text;
+		Form1->Edit11->Text = "{%RND_ALL(1;1;1;0;0;25-60)%}";
+		String ini = Form1->Ini->ReadString("Edit", "11", "");
+		w->SelectMacro("BOUNDARY");
+		Pump(200);
+		MacroCheck("own boundary template: \"own\" and nothing rewritten (Review Focus 2)",
+			w->BoundaryBox->ItemIndex == 0 && Form1->Edit11->Text ==
+			"{%RND_ALL(1;1;1;0;0;25-60)%}" && Form1->Ini->ReadString("Edit", "11",
+			"") == ini, Form1->Edit11->Text);
+		w->BoundaryBox->ItemIndex = 2; // Outlook
+		w->BoundaryBoxChange(NULL);
+		Pump(200);
+		MacroCheck("Outlook format writes the template and the campaign",
+			Form1->Edit11->Text == "{%RND_BOUNDARY(outlook)%}" &&
+			Form1->Ini->ReadString("Edit", "11", "") == "{%RND_BOUNDARY(outlook)%}",
+			Form1->Edit11->Text);
+		MacroCheck("BOUNDARY sample in Outlook format", w->Samples().Pos(
+			"----_=_NextPart_") == 1, w->Samples());
+		w->BoundaryBox->ItemIndex = 0; // "own template" again (review #8)
+		w->BoundaryBoxChange(NULL);
+		Pump(100);
+		MacroCheck("\"own template\" brings the own template back",
+			Form1->Edit11->Text == "{%RND_ALL(1;1;1;0;0;25-60)%}",
+			Form1->Edit11->Text);
+		w->BoundaryBox->ItemIndex = 2;
+		w->BoundaryBoxChange(NULL);
+		Pump(100);
+		MacroCheck("the template field is in the window", Form1->Edit11->Parent ==
+			w->SettingsPanel && Form1->Edit11->Visible, "");
+		Capture(w, "macros_boundary");
+		Form1->Edit11->Text = tpl;
+		w->SelectMacro("ENCODING");
+		Pump(200);
+		MacroCheck("the encodings list is in the window", Form1->ComboBox7->Parent ==
+			w->SettingsPanel && Form1->ComboBox7->Visible && !Form1->Edit11->Visible,
+			"");
+		Capture(w, "macros_encoding");
+		Log("macrostest settings: " + IntToStr(macroFails) + " failed so far");
+	}
+
+	// The user macros tab and copying into campaigns (Task 6).
+	void MacrosUserTest() {
+		TForm10 *w = Form10;
+		String dir = CampaignDir() + "\\Macros\\";
+		MacroCheck("create RDMTEST1", w->CreateUserMacro("RDMTEST1",
+			"a\r\nb\r\nc") && FileExists(dir + "RDMTEST1") &&
+			FileLines(dir + "RDMTEST1") == 3, "");
+		MacroCheck("the list shows lines", w->UserList->Items->IndexOf(
+			"RDMTEST1  (3)") >= 0, w->UserList->Items->CommaText);
+		w->ModeBox->ItemIndex = 0;
+		w->ModeBox->OnChange(w->ModeBox);
+		w->RepeatEdit->Text = "2";
+		Pump(100);
+		MacroCheck("user code and samples", w->UserCodeEdit->Text ==
+			"{%USER_RDMTEST1(0;2)%}" && w->UserSampleMemo->Lines->Count >= 3 &&
+			w->UserSampleMemo->Lines->Strings[0] == "a" &&
+			w->UserSampleMemo->Lines->Strings[1] == "a" &&
+			w->UserSampleMemo->Lines->Strings[2] == "b", w->UserSampleMemo->Text);
+		Capture(w, "macros_user");
+		w->NewUserClick(NULL);
+		w->NameEdit->Text = "bad name";
+		w->UserEditor->Text = "x";
+		w->SaveUserClick(NULL);
+		MacroCheck("a bad name is refused", !FileExists(dir + "bad name"), "");
+		w->RevertUserClick(NULL);
+		// final review #3: "yes" to save, the save fails: the edit stays
+		w->NewUserClick(NULL);
+		w->NameEdit->Text = "bad name";
+		w->UserEditor->Text = "x1\r\nx2";
+		w->NewUserClick(NULL); // another action in the window
+		MacroCheck("a failed save keeps the unsaved edit (final review #3)",
+			w->UserDirty() && w->NameEdit->Text == "bad name" &&
+			w->UserEditor->Text.Pos("x1") > 0, w->NameEdit->Text);
+		w->RevertUserClick(NULL);
+		w->SelectUserMacro("RDMTEST1");
+		w->UserEditor->Text = "a\r\nb\r\nc\r\nd";
+		w->UserBeforeSwitch();
+		MacroCheck("an unsaved edit is saved before a switch", FileLines(dir +
+			"RDMTEST1") == 4 && !w->UserDirty(), "");
+		// a big list (Review Focus 5)
+		TStringList *big = new TStringList;
+		for (int i = 0; i < 100000; i++)
+			big->Add("line " + IntToStr(i));
+		big->SaveToFile(dir + "RDMBIG", TEncoding::Unicode);
+		delete big;
+		WIN32_FILE_ATTRIBUTE_DATA a1, a2;
+		GetFileAttributesExW((dir + "RDMBIG").c_str(), GetFileExInfoStandard, &a1);
+		DWORD t0 = GetTickCount();
+		w->RefreshUserList();
+		DWORD took = GetTickCount() - t0;
+		MacroCheck("100 000 lines counted fast", w->UserList->Items->IndexOf(
+			"RDMBIG  (100000)") >= 0 && took < 1000, IntToStr((int)took) + " ms");
+		w->SelectUserMacro("RDMBIG");
+		w->ModeBox->ItemIndex = 2;
+		w->ModeBox->OnChange(w->ModeBox);
+		w->RepeatEdit->Text = "1";
+		Pump(100);
+		GetFileAttributesExW((dir + "RDMBIG").c_str(), GetFileExInfoStandard, &a2);
+		MacroCheck("samples of mode 2 leave the file as it was",
+			w->UserSampleMemo->Lines->Count >= 1 &&
+			w->UserSampleMemo->Lines->Strings[0] == "line 0" &&
+			a1.nFileSizeLow == a2.nFileSizeLow &&
+			CompareFileTime(&a1.ftLastWriteTime, &a2.ftLastWriteTime) == 0, "");
+		WriteMacro("my list", "one\r\ntwo");
+		w->RefreshUserList();
+		w->SelectUserMacro("my list");
+		w->ModeBox->ItemIndex = 1;
+		w->ModeBox->OnChange(w->ModeBox); // as a click does
+		w->RepeatEdit->Text = "1";
+		Pump(100);
+		MacroCheck("an old name with a space is shown and inserted (Review Focus 3)",
+			w->UserCodeEdit->Text == "{%USER_my list(1;1)%}" &&
+			w->UserSampleMemo->Lines->Count >= 1, w->UserCodeEdit->Text);
+		SelectTemplates();
+		w->SetTarget(0);
+		Synedit::TSynEdit *body = Form1->SynEdit1;
+		CaretToEnd(body);
+		w->InsertClick(NULL);
+		Pump(200);
+		MacroCheck("Insert a user macro", body->Text.Pos("{%USER_my list(1;1)%}") > 0,
+			"");
+		// running campaign: no changes
+		int c = Form1->nowIndexCompany;
+		Form1->StatCompany[c].StartCompany = true;
+		w->SelectUserMacro("RDMTEST1");
+		w->FormActivate(NULL);
+		bool blocked = !w->SaveBtn->Enabled && w->RunningLabel->Visible &&
+			!w->DeleteBtn->Enabled;
+		bool refused = !w->CreateUserMacro("RDMRUN", "x");
+		Form1->StatCompany[c].StartCompany = false;
+		w->RevertUserClick(NULL);
+		MacroCheck("a sending campaign: save and delete blocked (plan review I7)",
+			blocked && refused && !FileExists(dir + "RDMRUN"), "");
+		// unsaved edit + Test (CheckOrWarn) saves first
+		std::vector<String> sendArgs;
+		sendArgs.push_back("user@rdm-tls.test:secret");
+		sendArgs.push_back("t@rdm-tls.test");
+		PrepareSend(sendArgs);
+		w->CampaignChanged();
+		w->SelectUserMacro("RDMTEST1");
+		w->UserEditor->Text = "z1\r\nz2";
+		::CheckOrWarn(sendlogic::KindTest);
+		MacroCheck("an unsaved macro is saved before Test (Review Focus 4)",
+			FileLines(dir + "RDMTEST1") == 2 && !w->UserDirty(), "");
+		// copying into campaigns
+		w->CreateUserMacro("RDMTEST2", "q");
+		String other = "rdm-macrostest2";
+		String otherDir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" + other;
+		DeleteTree(otherDir);
+		ForceDirectories(otherDir + "\\Macros");
+		int n = Form1->countCompanies;
+		Form1->companies[n] = other;
+		Form1->countCompanies = n + 1;
+		Form17->AutoConfirm = true;
+		Form17->OpenFor(c, "RDMTEST1");
+		Pump(300);
+		int checkedMacros = 0;
+		for (int i = 0; i < Form17->CheckListBox1->Items->Count; i++)
+			checkedMacros += Form17->CheckListBox1->Checked[i] ? 1 : 0;
+		int target = Form17->CheckListBox2->Items->IndexOf(other);
+		if (target >= 0)
+			Form17->CheckListBox2->Checked[target] = true;
+		int copied = Form17->CopyChecked();
+		MacroCheck("copy: only the checked macro into the checked campaign (E3)",
+			checkedMacros == 1 && copied == 1 && FileExists(otherDir +
+			"\\Macros\\RDMTEST1") && !FileExists(otherDir + "\\Macros\\RDMTEST2"),
+			IntToStr(copied));
+		copied = Form17->CopyChecked();
+		MacroCheck("copy again replaces after the question", copied == 1, "");
+		Form17->Close();
+		Form1->countCompanies = n;
+		Form1->companies[n] = "";
+		DeleteTree(otherDir);
+		w->SelectUserMacro("RDMTEST2");
+		w->DeleteUserClick(NULL);
+		MacroCheck("delete removes the file", !FileExists(dir + "RDMTEST2"), "");
+		// the dirty question on close
+		w->SelectUserMacro("RDMTEST1");
+		w->UserEditor->Text = "closed";
+		w->Close();
+		Pump(200);
+		MacroCheck("closing the window saves the edit", FileLines(dir + "RDMTEST1") ==
+			1, "");
+		const char *names[] = {"RDMTEST1", "RDMBIG", "my list"};
+		for (int i = 0; i < 3; i++)
+			DeleteFile(dir + names[i]);
+		Log("macrostest user: " + IntToStr(macroFails) + " failed so far");
+	}
+
+	// Review #10 and #11: the place of the window when RDM closes with it
+	// open, the smallest size.
+	void MacrosPlaceTest() {
+		TForm10 *w = Form10;
+		w->OpenFor(0);
+		Pump(200);
+		w->SetBounds(40, 50, 900, 610);
+		std::unique_ptr<TIniFile>ini(new TIniFile(ExtractFileDir(ParamStr(0)) +
+			"\\Options.ini"));
+		ini->DeleteKey("View", "MacrosBounds");
+		TCloseAction action = caFree;
+		Form1->FormClose(Form1, action); // RDM closes, the window is open
+		String b = ini->ReadString("View", "MacrosBounds", "");
+		MacroCheck("closing RDM with the window open keeps its place",
+			action != caNone && b == "40,50,900,610", b);
+		w->WindowState = wsMaximized;
+		Pump(200);
+		w->SavePlace();
+		b = ini->ReadString("View", "MacrosBounds", "");
+		MacroCheck("a maximized window keeps its normal place", b == "40,50,900,610",
+			b);
+		w->WindowState = wsNormal;
+		Pump(200);
+		ini->DeleteKey("View", "MacrosBounds");
+		w->SetBounds(40, 50, 100, 100);
+		Pump(100);
+		MacroCheck("the smallest window keeps 820x560 inside",
+			w->ClientWidth >= ::MulDiv(820, Screen->PixelsPerInch, 96) &&
+			w->ClientHeight >= ::MulDiv(560, Screen->PixelsPerInch, 96),
+			IntToStr(w->ClientWidth) + "x" + IntToStr(w->ClientHeight));
+		w->SetBounds(40, 50, 900, 610);
+		w->Hide();
+	}
+
+	// Review #10: a GET check that ends after the window is gone. Last: the
+	// window is destroyed here.
+	void MacrosLifetimeTest() {
+		TForm10 *w = Form10;
+		w->OpenFor(0);
+		Pump(200);
+		w->SelectMacro("GET");
+		w->SetParam("url", "http://127.0.0.1:9/");
+		int done = MacrosGetChecksDone();
+		w->GetClick(NULL);
+		delete w; // the thread hands its result over only when this thread pumps
+		MacroCheck("the window is gone: Form10 is cleared", Form10 == NULL, "");
+		for (int i = 0; i < 400 && MacrosGetChecksDone() == done; i++)
+			Pump(100);
+		MacroCheck("a GET result after the window is gone: no crash",
+			MacrosGetChecksDone() == done + 1, IntToStr(MacrosGetChecksDone() - done));
+	}
+
+	void MacrosTest() {
+		SelectFirstCampaign();
+		Pump(300);
+		macroFails = 0;
+		MacrosEngineTest();
+		SelectFirstCampaign();
+		MacrosWindowTest();
+		MacrosSettingsTest();
+		MacrosUserTest();
+		MacrosPlaceTest();
+		MacrosLifetimeTest();
+		Log("macrostest done: " + IntToStr(macroFails) + " failed");
+	}
+
 	void Run() {
 		std::vector<String>styles;
 		std::vector<String>langs;
@@ -1175,6 +1861,10 @@ private:
 			}
 			if (SameText(arg, "dialogtest")) {
 				DialogTest();
+				return;
+			}
+			if (SameText(arg, "macrostest")) {
+				MacrosTest();
 				return;
 			}
 			if (SameText(arg, "tlsstore")) {
