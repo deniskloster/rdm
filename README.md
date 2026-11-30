@@ -27,11 +27,22 @@ Telegram notifications go online) and stores all its data next to the executable
   `LOGIN`, `PROXY`, `BOUNDARY`, `DATE_TIME`, `RND_ALL`, `RND_SYMBOLS`, `RND_IP`,
   `OR` (random choice) and user-defined macros. `GET(url)` inserts the response
   of an HTTP GET request made at send time.
-- **Delivery.** Direct-to-MX delivery (DNS MX lookup) or SMTP with
-  `AUTH LOGIN` / `AUTH PLAIN`, STARTTLS or TLS right away (port 465), and SOCKS
-  proxy rotation. When a server cannot encrypt, the message goes without
-  encryption (like Postfix with `smtp_tls_security_level = may`) and the log
-  says why.
+- **Delivery.** Direct-to-MX delivery (DNS MX lookup by preference; one
+  letter carries recipients of one domain; null MX and unknown domains are
+  reported without connecting) or SMTP with `AUTH LOGIN` / `AUTH PLAIN`,
+  STARTTLS or TLS right away (port 465), and SOCKS proxy rotation. When a
+  server cannot encrypt, the message goes without encryption (like Postfix with
+  `smtp_tls_security_level = may`) and the log says why. The campaign timeout
+  also limits connecting; a dead server gets 5 attempts per letter. "Pause
+  after N letters for M minutes" stops all threads of the campaign.
+- **SMTP dialog per campaign** (campaign settings → SMTP dialog): the commands
+  RDM sends, as a JSON list of steps (`send`, `expect`, `starttls`, `auth`,
+  `data`, `sleep`). Presets "Postfix" and "Exim" follow what a stock Postfix
+  3.10 and Exim 4.98 send (command batches, MAIL parameters, AUTH method,
+  waiting or not for the QUIT reply); "RDM (as before)" keeps the old commands.
+  Commands are pipelined only when the server announces PIPELINING, and SIZE,
+  BODY=8BITMIME and SMTPUTF8 only go when announced. The text is checked before
+  it is saved.
 - **TLS profiles** (Settings → TLS) on OpenSSL 3.5: TLS versions, ciphers and
   their order, groups and key shares (including X25519MLKEM768), signature
   algorithms, SNI, extensions, session resumption, per-connection shuffling,
@@ -151,6 +162,28 @@ the libraries there. To install RDM, copy these three files to any folder.
 5. A campaign uses the default profile unless another one is chosen on its
    Connection tab.
 
+### SMTP dialog
+
+1. Campaign settings → **SMTP dialog**. A new campaign uses "Postfix"; a
+   campaign from before 3.7 gets "RDM (as before)", which sends what RDM sent
+   until now. **Load preset** replaces the text with a preset and saves it.
+2. Each line is one step:
+   `{"action": "send", "raw": "MAIL FROM:<{{FROM}}> SIZE={{SIZE}}"}` sends a
+   command, `{"action": "expect", "code": 250}` checks the reply of the
+   earliest command still waiting. A `send` with `{{TO}}` goes once per
+   recipient and its `expect` checks each of them (a refused recipient is an
+   error for that recipient only). `starttls` encrypts by the campaign TLS
+   profile and repeats EHLO; `auth` logs in with the SMTP account (`method`
+   `login` or `plain`, skipped when sending to MX); `data` sends the message
+   and the final dot; `sleep` waits `ms`. Every step can have `comment` and
+   `"enabled": false`.
+3. Macros: `{{HELO}}`, `{{FROM}}`, `{{TO}}`, `{{SIZE}}`, `{{SIZE_PLUS}}`
+   (size + 1024, as Exim declares it). The HELO name is on the same tab; empty
+   means the sender domain.
+4. **Check** shows the first problem with its step and line; **Save** saves
+   only a dialog without problems. "Start" and "Test" refuse a campaign whose
+   dialog file has a problem.
+
 ### DKIM and DMARC
 
 Keys are shared by all campaigns: one key per domain, stored as
@@ -175,7 +208,11 @@ Keys are shared by all campaigns: one key per domain, stored as
 
 `tests/` has a self-test for the signing code: `tests\build-tests.cmd` builds
 `dkim_selftest.exe`, and `tests/verify_dkim.py` checks its output with
-[dkimpy](https://pypi.org/project/dkimpy/).
+[dkimpy](https://pypi.org/project/dkimpy/). The same script builds
+`tls_selftest.exe` and `smtp_selftest.exe` (SMTP dialog, pause gate,
+recipient batches, checks before a start, live MX lookups);
+`smtp_selftest.cpp` also builds on macOS/Linux with
+`clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`.
 
 ## Translation
 
@@ -198,8 +235,10 @@ src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main w
                    SettingsForm.* (settings), Lang.* (translation), Telegram.*,
                    Dkim.* (DKIM/DMARC), DkimStore.* (keys of all domains), BaseTools.* (recipient base operations), Theme.*,
                    TlsHello.* (ClientHello, JA3/JA4), TlsProfile.* (profiles, presets), TlsCore.* (OpenSSL 3),
-                   TlsSocket.* (Synapse TLS plugin), TlsStore.* (profile files), SmtpTls.* (STARTTLS), TlsPage.* (TLS tab)
-tests/             DKIM and TLS self-tests, dkimpy verifier, i18n_check.py (translation check),
+                   TlsSocket.* (Synapse TLS plugin), TlsStore.* (profile files), SmtpTls.* (STARTTLS, sending one letter), TlsPage.* (TLS tab),
+                   SmtpDialog.* (SMTP dialog: format, checks, presets, run), SmtpDialogStore.* / SmtpDialogPage.* (campaign file and tab),
+                   SendLogic.* (pause gate, recipient batches, checks before a start), MxLookup.* (MX records)
+tests/             DKIM, TLS and SMTP self-tests, dkimpy verifier, i18n_check.py (translation check),
                    tls_vectors/ (ClientHello captures of stock Postfix)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)
 assets/            screenshots

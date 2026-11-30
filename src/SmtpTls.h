@@ -12,8 +12,10 @@
 #include <System.hpp>
 #include <functional>
 #include <memory>
+#include <vector>
 #include <blcksock.hpp>
 #include "TlsCore.h"
+#include "SmtpDialog.h"
 
 enum SmtpOpenResult {
 	SmtpOpenOk,
@@ -61,5 +63,30 @@ String SmtpReadReply(Blcksock::TTCPBlockSocket *tcp, int timeout);
 int SmtpCode(const String &reply);
 // ConnectError -> the send loop retries (errorConnect); others are send errors.
 bool SmtpErrorIsConnect(SmtpOpenResult r);
+
+// One message by the campaign SMTP dialog: connect (TLS right away for
+// "SSL: yes"), run the dialog, on a failed STARTTLS reconnect and run it
+// without TLS when the profile allows, close the connection.
+struct SmtpSendParams : SmtpOpenParams {
+	std::shared_ptr<const std::vector<smtpdialog::Step> > dialog;
+	smtpdialog::Vars vars;
+	std::function<bool()> cancelled; // "Stop" pressed (checked in sleep steps)
+	bool logAll;                     // "Test": every line; "Start": errors only
+	bool forceHelo;                  // the server list says HELO
+	SmtpSendParams() : logAll(false), forceHelo(false) {
+	}
+};
+
+struct SmtpSendResult {
+	bool connectError;          // could not connect: try again (next proxy)
+	smtpdialog::Result dialog;  // outcome, per-recipient replies
+	String reply;               // the reply or reason for the log and filters
+	bool encrypted;
+	String tlsLine;             // "TLSv1.3, cipher, group" when encrypted
+	SmtpSendResult() : connectError(false), encrypted(false) {
+	}
+};
+
+SmtpSendResult SmtpSendMessage(SmtpSendParams &p);
 
 #endif

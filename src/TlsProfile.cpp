@@ -912,8 +912,12 @@ std::vector<std::string> Validate(const Profile &p) {
 
 std::string CipherList12(const Profile &p, bool shuffle) {
 	std::string s = JoinItems(p.ciphers12, shuffle, false);
-	if (p.securityLevel >= 0 && !s.empty())
-		s += ":@SECLEVEL=" + std::to_string(p.securityLevel);
+	int level = p.securityLevel;
+	// "Automatic": OpenSSL 3 allows TLS 1.0/1.1 only at level 0.
+	if (level < 0 && p.minVersion > 0 && p.minVersion < 0x0303)
+		level = 0;
+	if (level >= 0 && !s.empty())
+		s += ":@SECLEVEL=" + std::to_string(level);
 	return s;
 }
 

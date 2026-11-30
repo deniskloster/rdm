@@ -109,7 +109,9 @@ bool __fastcall TRdmSsl::Connect() {
 		if (!impl_->attached) {
 			ctx = tlssocket::SystemContext();
 			host = Narrow(FSNIHost);
-			timeout = 60000;
+			// The caller's limit (Telegram, HTTPS downloads set it), else 60 s.
+			timeout = FSocket->ConnectionTimeout > 0 ? FSocket->ConnectionTimeout :
+				60000;
 		}
 		if (!ctx) {
 			Fail(initError.IsEmpty() ? String("TLS is not available") : initError);

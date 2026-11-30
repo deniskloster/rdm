@@ -38,6 +38,14 @@
 #include "Telegram.h"
 #include "TlsSocket.h"
 #include "TlsStore.h"
+#include "SmtpDialogStore.h"
+#include "SmtpDialogPage.h"
+#include "SmtpDialog.h"
+#include "SendLogic.h"
+#include "Unit6.h"
+
+String Check(sendlogic::CheckKind kind);
+bool CheckOrWarn(sendlogic::CheckKind kind);
 #include "SmtpTls.h"
 #include "TlsPage.h"
 #include "TlsHello.h"
@@ -657,6 +665,31 @@ private:
 			}
 		Form1->ComboBox22->ItemIndex = 0;
 		Form1->CheckBox14->Checked = false;
+		// dialog=<preset> mx=<host> automx helo=<name> (3.7 send tests)
+		for (size_t a = 2; a < args.size(); a++) {
+			String arg = args[a];
+			if (arg.Pos("dialog=") == 1) {
+				String id = arg.SubString(8, 100);
+				Form1->Ini->WriteString("SmtpDialog", "Preset", id);
+				DeleteFile(smtpdialogstore::FilePath(
+					Form1->companies[Form1->nowIndexCompany]));
+				Log("sendtest dialog " + id);
+			}
+			else if (arg.Pos("helo=") == 1)
+				Form1->Edit5->Text = arg.SubString(6, 200);
+			else if (arg.Pos("mx=") == 1 || SameText(arg, "automx")) {
+				Form1->ComboBox22->ItemIndex = 1; // straight to the MX
+				Form1->CheckBox25->Checked = false;
+				Form1->RichEdit4->Clear(); // no proxies: direct connection
+				Form1->CheckBox12->Checked = SameText(arg, "automx");
+				if (arg.Pos("mx=") == 1) {
+					Form1->ComboBox13->Items->Clear();
+					Form1->ComboBox13->Items->Add(arg.SubString(4, 200));
+					Form1->ComboBox13->ItemIndex = 0;
+				}
+				Log("sendtest MX mode " + arg);
+			}
+		}
 		Form1->RichEdit5->Text = args[0];
 		Form1->ComboBox4->Items->Clear();
 		Form1->ComboBox4->Items->Add(args[1]);
@@ -726,18 +759,56 @@ private:
 		PrepareSend(testArgs);
 		Form1->Edit12->Text = args[1];
 		Form1->Edit8->Text = "1";
+		// Optional campaign settings: threads=N rcpt=A-B pause=N,M wait=S
+		DWORD maxWait = 120000;
+		for (size_t a = 2; a < args.size(); a++) {
+			int eq = args[a].Pos("=");
+			if (eq < 2)
+				continue;
+			String key = args[a].SubString(1, eq - 1);
+			String val = args[a].SubString(eq + 1, args[a].Length());
+			int sep = val.Pos("-") > 0 ? val.Pos("-") : val.Pos(",");
+			String first = sep > 0 ? val.SubString(1, sep - 1) : val;
+			String second = sep > 0 ? val.SubString(sep + 1, val.Length()) : val;
+			if (key == "threads")
+				Form1->Edit8->Text = val;
+			else if (key == "rcpt") {
+				Form1->Edit1->Text = first;
+				Form1->Edit2->Text = second;
+			}
+			else if (key == "pause") {
+				Form1->CheckBox9->Checked = true;
+				Form1->Edit6->Text = first;
+				Form1->Edit7->Text = second;
+			}
+			else if (key == "wait")
+				maxWait = (DWORD)StrToIntDef(val, 120) * 1000;
+		}
 		int i = Form1->nowIndexCompany;
-		Log("sendstart base " + args[1] + ", pressing Start");
+		Log("sendstart base " + args[1] + ", threads " + Form1->Edit8->Text +
+			", rcpt " + Form1->Edit1->Text + "-" + Form1->Edit2->Text +
+			", pause " + IntToStr((int)Form1->CheckBox9->Checked) + " " +
+			Form1->Edit6->Text + "/" + Form1->Edit7->Text + ", pressing Start");
 		Form1->SpeedButton9Click(NULL);
-		bool started = false;
+		bool started = false, finished = false;
 		DWORD start = GetTickCount();
-		while (GetTickCount() - start < 120000) {
+		while (GetTickCount() - start < maxWait) {
 			Pump(250);
 			int threads = Form1->StatCompany[i].statThreadsCount;
 			if (threads > 0)
 				started = true;
-			if (started && threads == 0)
+			if (started && threads == 0) {
+				finished = true;
 				break;
+			}
+		}
+		if (!finished) {
+			Log("sendstart timeout: campaign still running, pressing Stop");
+			Form1->SpeedButton11Click(NULL);
+			DWORD stop = GetTickCount();
+			while (Form1->StatCompany[i].statThreadsCount > 0 &&
+				GetTickCount() - stop < 60000)
+				Pump(250);
 		}
 		Pump(1500);
 		Log("sendstart started=" + IntToStr((int)started) + " sent=" +
@@ -750,6 +821,293 @@ private:
 		for (int k = 0; k < Form1->Memo1->Lines->Count; k++)
 			Log("sendstart memo: " + Form1->Memo1->Lines->Strings[k]);
 		Log("sendstart done");
+	}
+
+	// /uishots <dir> conntest <host> <port> <ms>: one TCP connect with the
+	// connect time limit; logs the error and how long it took.
+	void ConnTest(const std::vector<String> &args) {
+		if (args.size() < 3) {
+			Log("conntest needs <host> <port> <ms>");
+			return;
+		}
+		TTCPBlockSocket *tcp = new TTCPBlockSocket;
+		tcp->ConnectionTimeout = StrToIntDef(args[2], 0);
+		DWORD start = GetTickCount();
+		tcp->Connect(args[0], args[1]);
+		DWORD took = GetTickCount() - start;
+		Log("conntest " + args[0] + ":" + args[1] + " limit " + args[2] +
+			" ms: error " + IntToStr(tcp->LastError) + " " + tcp->LastErrorDesc +
+			", " + IntToStr((int)took) + " ms, non-blocking after " +
+			IntToStr((int)tcp->NonBlockMode));
+		delete tcp;
+	}
+
+	static std::string Utf8Of(const String &s) {
+		UTF8String u = UTF8String(s);
+		return std::string(u.c_str(), u.Length());
+	}
+
+	static String Flag(bool b) {
+		return b ? "1" : "0";
+	}
+
+	static void DeleteTree(const String &dir) {
+		TSearchRec sr;
+		if (FindFirst(dir + "\\*", faAnyFile, sr) == 0) {
+			do {
+				if (sr.Name == "." || sr.Name == "..")
+					continue;
+				String path = dir + "\\" + sr.Name;
+				if (sr.Attr & faDirectory)
+					DeleteTree(path);
+				else
+					DeleteFile(path);
+			}
+			while (FindNext(sr) == 0);
+			FindClose(sr);
+		}
+		RemoveDir(dir);
+	}
+
+	// /uishots <dir> dialogtest: SMTP dialog storage, migration of an old
+	// campaign and the campaign tab. The caller backs up and restores the
+	// first campaign's Options folder.
+	void DialogTest() {
+		SelectFirstCampaign();
+		Pump(300);
+		String campaign = Form1->companies[Form1->nowIndexCompany];
+		TCustomIniFile *ini = Form1->Ini;
+		String path = smtpdialogstore::FilePath(campaign), presetId, text;
+		int mode = ini->ReadInteger("ComboBox", "22", 0);
+		int helo = ini->ReadInteger("ComboBox", "5", 2);
+		// an old campaign: MX mode with HELO, then SMTP accounts with "none"
+		DeleteFile(path);
+		ini->DeleteKey("SmtpDialog", "Preset");
+		ini->WriteInteger("ComboBox", "22", 1);
+		ini->WriteInteger("ComboBox", "5", 1);
+		text = smtpdialogstore::LoadText(campaign, ini, presetId);
+		Log("dialogtest migrated MX HELO: preset " + presetId + ", classic(1) " +
+			Flag(smtpdialog::SameDialog(Utf8Of(text), smtpdialog::ClassicJson(1))) +
+			", file " + Flag(FileExists(path)));
+		DeleteFile(path);
+		ini->DeleteKey("SmtpDialog", "Preset");
+		ini->WriteInteger("ComboBox", "22", 0);
+		ini->WriteInteger("ComboBox", "5", 0);
+		text = smtpdialogstore::LoadText(campaign, ini, presetId);
+		Log("dialogtest migrated accounts: preset " + presetId + ", classic(2) " +
+			Flag(smtpdialog::SameDialog(Utf8Of(text), smtpdialog::ClassicJson(2))));
+		ini->WriteInteger("ComboBox", "22", mode);
+		ini->WriteInteger("ComboBox", "5", helo);
+		// the tab
+		TSmtpDialogPage *page = Form1->smtpDialogPage;
+		page->AutoConfirm = true;
+		page->Load();
+		Log("dialogtest tab: status " + page->Status->Caption + ", lines " +
+			IntToStr(page->Editor->Lines->Count) + ", save enabled " +
+			Flag(page->SaveBtn->Enabled));
+		page->PresetBox->ItemIndex = 1;
+		page->ApplyClick(NULL);
+		std::string exim;
+		smtpdialog::PresetJson("exim", exim);
+		text = smtpdialogstore::LoadText(campaign, ini, presetId);
+		Log("dialogtest apply exim: preset " + presetId + ", same " +
+			Flag(smtpdialog::SameDialog(Utf8Of(text), exim)) + ", status " +
+			page->Status->Caption + ", result " + page->Result->Caption);
+		String good = page->Editor->Text;
+		String bad = StringReplace(good, "\"starttls\"", "\"starttlz\"",
+			TReplaceFlags());
+		page->Editor->Text = bad;
+		page->CheckClick(NULL);
+		Log("dialogtest broken: " + page->Result->Caption + ", caret line " +
+			IntToStr(page->Editor->CaretY) + ", save enabled " +
+			Flag(page->SaveBtn->Enabled));
+		page->SaveClick(NULL);
+		text = smtpdialogstore::LoadText(campaign, ini, presetId);
+		Log("dialogtest broken not saved: file still exim " +
+			Flag(smtpdialog::SameDialog(Utf8Of(text), exim)));
+		page->RevertClick(NULL);
+		Log("dialogtest reverted: dirty " + Flag(page->Dirty()));
+		page->Editor->Text = StringReplace(good, "{{SIZE_PLUS}}", "{{SIZE}}",
+			TReplaceFlags());
+		page->SaveClick(NULL);
+		Log("dialogtest edited: status " + page->Status->Caption + ", result " +
+			page->Result->Caption + ", dirty " + Flag(page->Dirty()));
+		// "Test" with unsaved text: the save question comes first ("yes").
+		std::vector<String> sendArgs;
+		sendArgs.push_back("user@rdm-tls.test:secret");
+		sendArgs.push_back("t@rdm-tls.test");
+		PrepareSend(sendArgs);
+		String unsaved = StringReplace(page->Editor->Text,
+			"\"method\": \"plain\"", "\"method\": \"login\"", TReplaceFlags());
+		page->Editor->Text = unsaved;
+		bool checked = ::CheckOrWarn(sendlogic::KindTest);
+		text = smtpdialogstore::LoadText(campaign, ini, presetId);
+		Log("dialogtest unsaved before Test: saved " +
+			Flag(smtpdialog::SameDialog(Utf8Of(text), Utf8Of(unsaved))) +
+			", check " + Flag(checked) + ", dirty " + Flag(page->Dirty()));
+		Form1->PageControl2->ActivePage = Form1->TabSheet3;
+		Form1->PageControl1->ActivePage = page->Sheet;
+		Pump(400);
+		Capture(Form1, "dialogtab");
+		// a new campaign talks like Postfix
+		String dir = ExtractFileDir(ParamStr(0)) + "\\Categories\\rdm-dialogtest";
+		DeleteTree(dir);
+		CreateDir(dir);
+		Form1->CreateNewEmptyCompany(dir + "\\");
+		TIniFile *fresh = new TIniFile(dir + "\\Options\\Options.ini");
+		smtpdialogstore::LoadText("rdm-dialogtest", fresh, presetId);
+		delete fresh;
+		Log("dialogtest new campaign: preset " + presetId);
+		DeleteTree(dir);
+		Log("dialogtest done");
+	}
+
+	static String FirstLine(const String &s) {
+		int p = s.Pos("\n");
+		return p > 0 ? s.SubString(1, p - 1) : s;
+	}
+
+	void LogCheck(const String &what, sendlogic::CheckKind kind) {
+		String r = ::Check(kind);
+		int lines = 0;
+		for (int i = 1; i <= r.Length(); i++)
+			lines += r[i] == L'\n' ? 1 : 0;
+		Log("checktest " + what + ": " + IntToStr(lines) + " [" + FirstLine(r) +
+			"]");
+	}
+
+	// /uishots <dir> checktest: Check() before a start, one bad value at a
+	// time, and the MX list editor. The caller restores the campaign.
+	void CheckTest() {
+		std::vector<String> a;
+		a.push_back("user@rdm-tls.test:secret");
+		a.push_back("t@rdm-tls.test");
+		PrepareSend(a);
+		Form1->Edit39->Text = "40000";
+		Form1->Edit8->Text = "2";
+		Form1->Edit1->Text = "1";
+		Form1->Edit2->Text = "2";
+		Form1->CheckBox9->Checked = false;
+		Form1->Edit5->Text = "";
+		LogCheck("good start", sendlogic::KindStart);
+		LogCheck("good test", sendlogic::KindTest);
+		Form1->Edit39->Text = "";
+		LogCheck("empty timeout", sendlogic::KindStart);
+		Form1->Edit39->Text = "40";
+		LogCheck("timeout 40", sendlogic::KindStart);
+		Form1->Edit39->Text = "40000";
+		Form1->Edit8->Text = "1001";
+		LogCheck("1001 threads", sendlogic::KindStart);
+		LogCheck("1001 threads, test", sendlogic::KindTest);
+		Form1->Edit8->Text = "2";
+		Form1->Edit1->Text = "3";
+		LogCheck("recipients 3..2", sendlogic::KindStart);
+		Form1->Edit1->Text = "1";
+		Form1->CheckBox9->Checked = true;
+		Form1->Edit6->Text = "";
+		Form1->Edit7->Text = "5";
+		LogCheck("pause without count", sendlogic::KindStart);
+		Form1->CheckBox9->Checked = false;
+		bool random = Form1->CheckBox3->Checked;
+		int subject = Form1->ComboBox3->ItemIndex;
+		Form1->CheckBox3->Checked = false;
+		Form1->ComboBox3->ItemIndex = -1;
+		LogCheck("no subject chosen", sendlogic::KindTest);
+		LogCheck("no subject chosen, preview", sendlogic::KindPreview);
+		Form1->CheckBox3->Checked = random;
+		Form1->ComboBox3->ItemIndex = subject;
+		Form1->Edit5->Text = L"\x043c\x0445.ru";
+		LogCheck("non-ASCII HELO", sendlogic::KindStart);
+		Form1->Edit5->Text = "";
+		String accounts = Form1->RichEdit5->Text;
+		Form1->RichEdit5->Text = "";
+		LogCheck("no accounts", sendlogic::KindStart);
+		Form1->RichEdit5->Text = accounts;
+		Form1->ComboBox4->ItemIndex = -1;
+		LogCheck("no test recipient", sendlogic::KindTest);
+		Form1->ComboBox4->ItemIndex = 0;
+		String campaign = Form1->companies[Form1->nowIndexCompany];
+		TStringList *broken = new TStringList;
+		broken->Text = "[\r\n  {\"action\": \"expect\", \"code\": 220},\r\n"
+			"  {\"action\": \"send\", \"raw\": \"EHLO {{HELO}}\"}\r\n]";
+		broken->SaveToFile(smtpdialogstore::FilePath(campaign), TEncoding::UTF8);
+		delete broken;
+		LogCheck("broken dialog", sendlogic::KindStart);
+		LogCheck("broken dialog, preview", sendlogic::KindPreview);
+		DeleteFile(smtpdialogstore::FilePath(campaign));
+		// the MX list editor must not leave Options\Mxs behind
+		String options = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+			campaign + "\\Options";
+		DeleteTree(options + "\\Mxs");
+		Form6->Path = options + "\\Mxs.txt";
+		Form6->indexCompany = Form1->nowIndexCompany;
+		Form6->Tag = 0;
+		Form6->Show();
+		Pump(300);
+		Form6->SpeedButton1Click(NULL);
+		Pump(300);
+		Log("checktest MX list saved: Mxs folder " +
+			Flag(DirectoryExists(options + "\\Mxs")));
+		Log("checktest done");
+	}
+
+	// /uishots <dir> httpstest <url> <ms>: one HTTPS GET with the limit set the
+	// way Telegram sets it; logs the result and the time.
+	void HttpsTest(const std::vector<String> &args) {
+		if (args.size() < 2) {
+			Log("httpstest needs <url> <ms>");
+			return;
+		}
+		THTTPSend *http = new THTTPSend;
+		http->Timeout = StrToIntDef(args[1], 20000);
+		http->Sock->ConnectionTimeout = http->Timeout;
+		DWORD start = GetTickCount();
+		bool ok = http->HTTPMethod("GET", args[0]);
+		Log("httpstest " + args[0] + " limit " + args[1] + " ms: ok " +
+			Flag(ok) + ", code " + IntToStr(http->ResultCode) + ", error " +
+			IntToStr(http->Sock->LastError) + " " + http->Sock->LastErrorDesc +
+			", " + IntToStr((int)(GetTickCount() - start)) + " ms");
+		delete http;
+	}
+
+	// /uishots <dir> tlsdelete: the question before deleting a profile used by
+	// 12 campaigns lists ten of them and "and 2 more".
+	void TlsDeleteTest() {
+		std::vector<String> users;
+		for (int i = 1; i <= 12; i++)
+			users.push_back("campaign " + IntToStr(i));
+		String text = TlsDeleteWarning("Test", users);
+		text = StringReplace(text, "\r\n", " | ", TReplaceFlags() << rfReplaceAll);
+		Log("tlsdelete " + text);
+	}
+
+	// /uishots <dir> tlsdetach <host> <port>: starts "Check" on the TLS page
+	// against a silent server and changes the language at once; the change must
+	// not wait for the check.
+	void TlsDetachTest(const std::vector<String> &args) {
+		if (args.size() < 2) {
+			Log("tlsdetach needs <host> <port>");
+			return;
+		}
+		Form1->ShowView(3);
+		SettingsForm->ShowPage(3);
+		SettingsForm->Pages->OnChange(SettingsForm->Pages);
+		Pump(500);
+		TTlsPage *page = SettingsForm->TlsPage();
+		Log("tlsdetach page " + Flag(page != NULL));
+		if (!page)
+			return;
+		page->SetCheckTarget(args[0], args[1], true);
+		page->CheckBtn->Click();
+		Pump(1500);
+		DWORD start = GetTickCount();
+		i18n::Lang lang = i18n::Current();
+		Form1->ChangeLanguage(lang == i18n::Ru ? i18n::En : i18n::Ru);
+		Log("tlsdetach language change took " +
+			IntToStr((int)(GetTickCount() - start)) + " ms");
+		Form1->ChangeLanguage(lang);
+		Form1->ShowView(0);
+		Log("tlsdetach done");
 	}
 
 	void Run() {
@@ -784,6 +1142,39 @@ private:
 				for (int k = i + 1; k <= ParamCount(); k++)
 					rest.push_back(ParamStr(k));
 				TlsTest(rest);
+				return;
+			}
+			if (SameText(arg, "conntest")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				ConnTest(rest);
+				return;
+			}
+			if (SameText(arg, "tlsdelete")) {
+				TlsDeleteTest();
+				return;
+			}
+			if (SameText(arg, "tlsdetach")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				TlsDetachTest(rest);
+				return;
+			}
+			if (SameText(arg, "httpstest")) {
+				std::vector<String> rest;
+				for (int k = i + 1; k <= ParamCount(); k++)
+					rest.push_back(ParamStr(k));
+				HttpsTest(rest);
+				return;
+			}
+			if (SameText(arg, "checktest")) {
+				CheckTest();
+				return;
+			}
+			if (SameText(arg, "dialogtest")) {
+				DialogTest();
 				return;
 			}
 			if (SameText(arg, "tlsstore")) {

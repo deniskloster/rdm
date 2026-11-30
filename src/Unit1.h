@@ -30,6 +30,8 @@
 #include "SynHighlighterMulti.hpp"
 
 //---------------------------------------------------------------------------
+class TSmtpDialogPage;
+
 class TForm1 : public TForm
 {
 __published:	// IDE-managed Components
@@ -462,6 +464,7 @@ public:		// User declarations
 	// Message text for campaign index: 0 started, 1 progress, 2 finished.
 	String TelegramText(int index, int kind);
 	int nowIndexCompany;
+	TSmtpDialogPage *smtpDialogPage; // campaign tab "SMTP dialog" (3.7)
 	//TStringList *categories;
 	int countCategories;
 	String categories[500];

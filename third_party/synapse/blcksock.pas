@@ -290,6 +290,7 @@ type
     FBuffer: AnsiString;
     FRaiseExcept: Boolean;
     FNonBlockMode: Boolean;
+    FConnectionTimeout: Integer; // RDM patch: Connect time limit, ms (0 = system)
     FMaxLineLength: Integer;
     FMaxSendBandwidth: Integer;
     FNextSend: LongWord;
@@ -750,6 +751,10 @@ type
      when you have big experience with non-blocking programming, then you can
      optimise your program by non-block mode!}
     property NonBlockMode: Boolean read FNonBlockMode Write SetNonBlockMode;
+
+    {:RDM patch: time limit of @link(Connect) in milliseconds (0 = the system
+     default, about 21 s on Windows for an address that does not answer).}
+    property ConnectionTimeout: Integer read FConnectionTimeout write FConnectionTimeout;
 
     {:Set Time-to-live value. (if system supporting it!)}
     property TTL: Integer read GetTTL Write SetTTL;
@@ -1914,12 +1919,51 @@ end;
 procedure TBlockSocket.Connect(IP, Port: string);
 var
   Sin: TVarSin;
+{$IFNDEF CIL}
+  OldNonBlock: Boolean;  // RDM patch: ConnectionTimeout
+  WriteSet, ErrorSet: TFDSet;
+  TimeV: TTimeVal;
+  SockErr, ErrLen: Integer;
+{$ENDIF}
 begin
   SetSin(Sin, IP, Port);
   if FLastError = 0 then
   begin
     if FSocket = INVALID_SOCKET then
       InternalCreateSocket(Sin);
+{$IFNDEF CIL}
+    if (FConnectionTimeout > 0) and (FLastError = 0) then
+    begin
+      // RDM patch: a non-blocking connect waited for with select, so a host
+      // that does not answer costs ConnectionTimeout, not the system default.
+      // The socket goes back to its blocking mode (TLS and big writes need it).
+      OldNonBlock := FNonBlockMode;
+      NonBlockMode := True;
+      SockCheck(synsock.Connect(FSocket, Sin));
+      if (FLastError = WSAEWOULDBLOCK) or (FLastError = WSAEINPROGRESS) then
+      begin
+        FD_ZERO(WriteSet);
+        FD_SET(FSocket, WriteSet);
+        FD_ZERO(ErrorSet);
+        FD_SET(FSocket, ErrorSet);
+        TimeV.tv_sec := FConnectionTimeout div 1000;
+        TimeV.tv_usec := (FConnectionTimeout mod 1000) * 1000;
+        if synsock.Select(FSocket + 1, nil, @WriteSet, @ErrorSet, @TimeV) <= 0 then
+          FLastError := WSAETIMEDOUT
+        else
+        begin
+          SockErr := 0;
+          ErrLen := SizeOf(SockErr);
+          synsock.GetSockOpt(FSocket, SOL_SOCKET, SO_ERROR, PAnsiChar(@SockErr), ErrLen);
+          FLastError := SockErr;
+          if (FLastError = 0) and FD_ISSET(FSocket, ErrorSet) then
+            FLastError := WSAECONNREFUSED;
+        end;
+      end;
+      NonBlockMode := OldNonBlock;
+    end
+    else
+{$ENDIF}
     SockCheck(synsock.Connect(FSocket, Sin));
     if FLastError = 0 then
       GetSins;

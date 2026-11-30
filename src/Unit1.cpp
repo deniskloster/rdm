@@ -43,6 +43,11 @@ USEFORM("Unit24.cpp", Form24);
 #include "DkimStore.h"
 #include "SmtpTls.h"
 #include "TlsStore.h"
+#include "SmtpDialog.h"
+#include "SmtpDialogStore.h"
+#include "SendLogic.h"
+#include "MxLookup.h"
+#include "SmtpDialogPage.h"
 #include <vector>
 #include <functional>
 #include <unordered_set>
@@ -68,6 +73,9 @@ TForm1 *Form1;
 using namespace std;
 
 HANDLE hMutex[201][60]; // объявляем мьютекс 201й общий
+// Per campaign: pause after N letters and the filter freeze (3.7).
+sendlogic::PauseGate g_pauseGate[200];
+int WriteLog(int i, String name, String text);
 HANDLE MacrosMutex[200][100]; // Мьютекс для пользовательских макросов
 TStringList *MacrosMemory[200][100];
 TStringList *tableInsideCompany[200];
@@ -206,6 +214,9 @@ typedef struct {
 	// TLS profile of the campaign (shared by all its threads).
 	std::shared_ptr<tlscore::Context> tls;
 	String tlsProfileName;
+	// SMTP dialog of the campaign (3.7).
+	std::shared_ptr<const std::vector<smtpdialog::Step> > dialog;
+	String dialogName;
 } ThreadData;
 
 typedef struct {
@@ -523,10 +534,10 @@ int ShowButtons(bool start, bool pause, int i, int time) {
 	// 12
 	try {
 		if (time > 0) {
-			WaitForSingleObject(hMutex[i][25], INFINITE);
-			Form1->sleepInThread[i] = true;
-			Form1->sleepInThreadTime[i] = time;
-			ReleaseMutex(hMutex[i][25]);
+			// Filter freeze: every thread of the campaign waits (3.7 gate).
+			g_pauseGate[i].Freeze(time, GetTickCount64());
+			WriteLog(i, Form1->companies[i], tr("Заморозка ") + IntToStr(time) +
+				tr(" мин: сработал фильтр"));
 		}
 		else {
 			WaitForSingleObject(hMutex[i][1], INFINITE);
@@ -735,9 +746,116 @@ String USER(HeaderSettings &hSettings, int k, int rez, int skip, bool dyn,
 	return out;
 }
 
-String Check() {
-	String error = "";
+// Usable entries of a list: all of them when it is random, else the chosen one.
+int UsableItems(TComboBox *box, bool random) {
+	if (random)
+		return box->Items->Count;
+	return box->ItemIndex >= 0 && box->ItemIndex < box->Items->Count ? 1 : 0;
+}
+
+// The campaign settings before "Start", "Continue", "Test" and "Preview"
+// (3.7): numbers, lists the send threads take from, MX, HELO name, the SMTP
+// dialog. One message per problem; "" when all is fine.
+String Check(sendlogic::CheckKind kind) {
+	sendlogic::CampaignInput in;
+	in.timeout = Form1->Edit39->Text.c_str();
+	in.threads = Form1->Edit8->Text.c_str();
+	in.rcptFrom = Form1->Edit1->Text.c_str();
+	in.rcptTo = Form1->Edit2->Text.c_str();
+	in.pause = Form1->CheckBox9->Checked;
+	in.pauseEvery = Form1->Edit6->Text.c_str();
+	in.pauseMinutes = Form1->Edit7->Text.c_str();
+	in.helo = Form1->Edit5->Text.c_str();
+	in.mxMode = Form1->ComboBox22->ItemIndex != 0;
+	in.autoMx = Form1->CheckBox12->Checked;
+	in.mxSelected = Form1->ComboBox13->ItemIndex < Form1->ComboBox13->Items->Count ?
+		Form1->ComboBox13->ItemIndex : -1;
+	in.fromNames = UsableItems(Form1->ComboBox1, Form1->CheckBox1->Checked);
+	in.fromAddresses = UsableItems(Form1->ComboBox2, Form1->CheckBox2->Checked);
+	in.subjects = UsableItems(Form1->ComboBox3, Form1->CheckBox3->Checked);
+	in.encodings = UsableItems(Form1->ComboBox7, Form1->CheckBox5->Checked);
+	in.testRecipient = UsableItems(Form1->ComboBox4, false) ? 0 : -1;
+	for (int i = 0; i < Form1->CheckListBox2->Items->Count; i++)
+		in.headersChecked += Form1->CheckListBox2->Checked[i] ? 1 : 0;
+	for (int i = 0; i < Form1->CheckListBox1->Items->Count; i++)
+		in.messagesChecked += Form1->CheckListBox1->Checked[i] ? 1 : 0;
+	for (int i = 0; i < Form1->RichEdit5->Lines->Count; i++)
+		in.accounts += Form1->RichEdit5->Lines->Strings[i].Trim().IsEmpty() ? 0 : 1;
+	std::vector<sendlogic::Issue> issues = sendlogic::CheckCampaign(in, kind);
+	String error;
+	for (size_t k = 0; k < issues.size(); k++) {
+		switch (issues[k]) {
+		case sendlogic::IssTimeout:
+			error += tr("Тайм-аут: число от 1000 до 600000 мс");
+			break;
+		case sendlogic::IssThreads:
+			error += tr("Потоков: от 1 до 1000");
+			break;
+		case sendlogic::IssRecipients:
+			error += tr("Получателей: от 1 до 1000, первое число не больше второго");
+			break;
+		case sendlogic::IssPause:
+			error += tr("Пауза: укажите число писем и минуты (от 1)");
+			break;
+		case sendlogic::IssFromNames:
+			error += tr("Не выбрано имя отправителя");
+			break;
+		case sendlogic::IssFromAddresses:
+			error += tr("Не выбран адрес отправителя");
+			break;
+		case sendlogic::IssSubjects:
+			error += tr("Не выбрана тема письма");
+			break;
+		case sendlogic::IssEncodings:
+			error += tr("Не выбрана кодировка");
+			break;
+		case sendlogic::IssMx:
+			error += tr("Не выбран MX-сервер и не включено автоопределение");
+			break;
+		case sendlogic::IssHeaders:
+			error += tr("Отметьте от 1 до 9 заголовков");
+			break;
+		case sendlogic::IssMessages:
+			error += tr("Можно отметить не больше 9 писем");
+			break;
+		case sendlogic::IssAccounts:
+			error += tr("Список аккаунтов пуст");
+			break;
+		case sendlogic::IssTestRecipient:
+			error += tr("Не выбран тестовый получатель");
+			break;
+		case sendlogic::IssHelo:
+			error += tr("HELO-имя: только латинские буквы, цифры и знаки");
+			break;
+		}
+		error += "\n";
+	}
+	if (kind != sendlogic::KindPreview && Form1->nowIndexCompany >= 0) {
+		String presetId;
+		String text = smtpdialogstore::LoadText(
+			Form1->companies[Form1->nowIndexCompany], Form1->Ini, presetId);
+		UTF8String utf8 = UTF8String(text);
+		std::vector<smtpdialog::Step> steps;
+		smtpdialog::Problem problem;
+		if (!smtpdialog::Load(std::string(utf8.c_str(), utf8.Length()), steps,
+			problem))
+			error += tr("SMTP-диалог: ") + DialogProblemText(problem) + "\n";
+	}
 	return error;
+}
+
+// Check() before a start: false (with the problems shown) when it fails.
+bool CheckOrWarn(sendlogic::CheckKind kind) {
+	// Unsaved text on the SMTP dialog tab: ask to save it first, otherwise the
+	// send would quietly use the saved dialog.
+	if (kind != sendlogic::KindPreview && Form1->smtpDialogPage &&
+		Form1->smtpDialogPage->Dirty())
+		Form1->smtpDialogPage->BeforeSwitch();
+	String problems = Check(kind);
+	if (problems.IsEmpty())
+		return true;
+	MessageDlg(problems.TrimRight(), mtWarning, TMsgDlgButtons() << mbOK, 0);
+	return false;
 }
 
 String RANGE(String Text) {
@@ -808,6 +926,7 @@ char HEX(String Text) {
 String MacrosGet(String url) {
 	String ret;
 	THTTPSend *http = new THTTPSend;
+	http->Sock->ConnectionTimeout = 30000; // connect and TLS (3.7)
 	TStringList *text = new TStringList;
 	if (http->HTTPMethod("GET", url) == true) {
 		http->Document->Position = 0;
@@ -2301,6 +2420,7 @@ void InsertTestAddresses(TStringList *base) {
 basetools::Result SubtractUrl(const std::wstring &base, const std::wstring &url,
 	basetools::Progress &progress) {
 	THTTPSend *http = new THTTPSend;
+	http->Sock->ConnectionTimeout = 30000; // connect and TLS (3.7)
 	std::string data;
 	bool ok = false;
 	try {
@@ -2349,9 +2469,140 @@ int SMTPResultDecode(String text) {
 	return code;
 }
 
+// ---- one message by the campaign SMTP dialog (3.7) -------------------------
+
+bool CheckStart(int i);
+
+std::string Bytes8(const String &s) {
+	AnsiString a = s;
+	return std::string(a.c_str(), a.Length());
+}
+
+// Where a message goes.
+struct SendTarget {
+	String host, port, error;
+	bool ssl, forceHelo;
+	SendTarget() : port("25"), ssl(false), forceHelo(false) {
+	}
+};
+
+std::vector<String> SplitFields(const String &line) {
+	std::vector<String> out;
+	String rest = line;
+	int p;
+	while ((p = rest.Pos(";")) > 0) {
+		out.push_back(rest.SubString(1, p - 1));
+		rest.Delete(1, p);
+	}
+	out.push_back(rest);
+	return out;
+}
+
+// SMTP account: the server of the account domain from SMTPServers.txt
+// (domain;host;port;SSL;login without domain;HELO/EHLO), else smtp.<domain>.
+SendTarget AccountTarget(ThreadData *td, String &login) {
+	SendTarget t;
+	String domain = GetDomain(login);
+	t.host = "smtp." + domain;
+	for (int y = 0; y < td->smtpServersCount; y++) {
+		std::vector<String> f = SplitFields(td->smtpServers[y]);
+		while (f.size() < 6)
+			f.push_back("");
+		if (CompareText(f[0].Trim(), domain) != 0)
+			continue;
+		t.host = f[1].Trim();
+		t.port = f[2].Trim().IsEmpty() ? String("25") : f[2].Trim();
+		t.ssl = f[3].Trim().Compare(cp("Да")) == 0;
+		if (f[4].Trim().Compare(cp("Да")) == 0 && login.Pos("@") > 0)
+			login = login.SubString(1, login.Pos("@") - 1);
+		t.forceHelo = f[5].Trim().UpperCase() == "HELO";
+		break;
+	}
+	return t;
+}
+
+// Straight to the recipient's server: its MX, else the MX chosen in the list.
+SendTarget MxTarget(ThreadData *td, const String &domain) {
+	SendTarget t;
+	if (td->Autodetected) {
+		mx::Answer a = mx::Lookup(Bytes8(domain));
+		t.host = String(mx::Host(a, Bytes8(domain)).c_str());
+		if (!t.host.IsEmpty())
+			return t;
+		if (a.status == mx::MxNull) {
+			t.error = tr("домен не принимает почту (null MX): ") + domain;
+			return t;
+		}
+		if (a.status == mx::MxNoDomain) {
+			t.error = tr("домен не найден: ") + domain;
+			return t;
+		}
+	}
+	t.host = td->SelectMx.Trim();
+	if (t.host.IsEmpty())
+		t.error = tr("MX-сервер не найден: ") + domain;
+	return t;
+}
+
+bool EightBit(const AnsiString &wire) {
+	for (int i = 1; i <= wire.Length(); i++)
+		if ((unsigned char)wire[i] >= 0x80)
+			return true;
+	return false;
+}
+
+smtpdialog::Vars DialogVars(ThreadData *td, const String &helo,
+	const String &from, const std::vector<String> &addresses,
+	const AnsiString &wire, const String &login, const String &pass) {
+	smtpdialog::Vars v;
+	v.helo = Bytes8(helo);
+	v.from = Bytes8(from);
+	for (size_t k = 0; k < addresses.size(); k++)
+		v.to.push_back(Bytes8(addresses[k]));
+	AnsiString payload = SmtpDataPayload(wire);
+	v.payload.assign(payload.c_str(), payload.Length());
+	v.size = wire.Length();
+	v.eightBit = EightBit(wire);
+	v.hasAccount = td->UseAuth;
+	v.login = Bytes8(login);
+	v.password = Bytes8(pass);
+	return v;
+}
+
+void FillSendParams(SmtpSendParams &sp, ThreadData *td, TTCPBlockSocket *tcp,
+	const SendTarget &t, const String &helo, const String &proxyHost,
+	const String &proxyPort, bool test) {
+	sp.tcp = tcp;
+	sp.tls = td->tls;
+	sp.host = t.host;
+	sp.port = t.port;
+	sp.implicitTls = t.ssl;
+	sp.heloName = helo;
+	// A client certificate only when we are the sending server (MX).
+	sp.certName = td->UseAuth ? String() : helo;
+	sp.proxyKey = td->UseProxy && !proxyHost.IsEmpty() ?
+		proxyHost + ":" + proxyPort : String();
+	sp.timeout = td->timeout;
+	sp.verbose = test;
+	sp.logAll = test;
+	sp.forceHelo = t.forceHelo;
+	sp.dialog = td->dialog;
+	int company = td->IndexCompany;
+	String name = td->nameCompany;
+	sp.log = [company, name](const String &text) {
+		WriteLog(company, name, text);
+	};
+	if (!test)
+		sp.cancelled = [company]() {
+			return CheckStart(company) == false;
+		};
+}
+
+String NowText() {
+	return MyTimeString(Now().CurrentTime());
+}
+
 DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
-	// Переменные
-	// Synchronize(AddMemo);
 	String DecodingMessage;
 	String DecodingFromName;
 	String DecodingFromAddress;
@@ -2368,52 +2619,27 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 	String AuthPass;
 	String AuthEmail, AuthAccount;
 	String HeloName;
-	String MailAgent;
 	String Proxy, ProxyHost, ProxyPort, ProxyLogin, ProxyPass;
-	String smtpHost, smtpPort;
-	String temp;
-	String cmd;
-	TFormatSettings FormatSettings;
-	FormatSettings.DateSeparator = '.';
-	FormatSettings.TimeSeparator = ':';
-	FormatSettings.LongDateFormat = "DD.MM.YYYY";
-	FormatSettings.ShortDateFormat = "DD.MM.YYYY";
-	FormatSettings.ShortTimeFormat = "HH:MM:SS";
-	FormatSettings.LongTimeFormat = "HH:MM:SS";
-	bool useEhlo = true;
-	bool ssl = false;
-	String smtpServer, smtpServerParams[6];
-	TStringList *tempList = new TStringList;
-	int find;
-	unsigned short hh1, mm1, ss1, ms1;
-	DecodeTime(Now(), hh1, mm1, ss1, ms1);
-	srand(hh1 + mm1 + ss1 + ms1);
-	ThreadData * td = (ThreadData*)lpParameter;
-	TTCPBlockSocket *tcp;
+	ThreadData *td = (ThreadData*)lpParameter;
+	srand(sendlogic::ThreadSeed(GetTickCount64(), 0, GetCurrentThreadId()));
+	TTCPBlockSocket *tcp = NULL;
 	try {
 		tcp = new TTCPBlockSocket;
 		tcp->SetTimeout(td->timeout);
 		tcp->SocksResolver = td->socksResolver;
-		td->indexHeloEhlo = 0;
-		smtpPort = 25;
-
 		AuthAccount = GetAuthAccount(td->AuthRandom, td->IndexCompany);
-		// Выбираем аккаунт
 		AuthAccount = DecodingMacros(AuthAccount, "", "", "", "", "",
 			DecodingBoundary, "", "", td); // Юзаем макросы если есть
 		DecodeAuthAccount(AuthAccount, AuthLogin, AuthPass, AuthEmail);
-		// расчлененка аккаунта
 		if (AuthEmail.Length() == 0)
 			AuthEmail = AuthLogin;
-		Proxy = GetProxy(td->ProxyRandom, td->IndexCompany); // выбираем прокси
+		Proxy = GetProxy(td->ProxyRandom, td->IndexCompany);
 		DecodeProxy(Proxy, ProxyHost, ProxyPort, ProxyLogin, ProxyPass);
-		// расчлененка прокси
 		recipient = td->testRecipient; // тестовый получатель
 		td->recipients = td->testRecipient;
 		DecodeRecipient(recipient, recipientLogin, recipientDomain,
-			recipientName); // расчлененка получателя
+			recipientName);
 		td->tHeaderSettings.tRecipientName = recipientName;
-		// Дальше пригодится имя в макросах
 		if (td->UseProxy == true) {
 			tcp->SocksIP = ProxyHost;
 			tcp->SocksPort = ProxyPort;
@@ -2421,51 +2647,9 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			tcp->SocksPassword = ProxyPass;
 			tcp->SocksTimeout = td->timeout;
 		}
-		if (td->UseAuth == true) {
-			smtpHost = "smtp." + GetDomain(AuthLogin);
-			for (int y = 0; y < td->smtpServersCount; y++) {
-				smtpServer = td->smtpServers[y];
-				for (int t = 0; t < 6; t++) {
-					find = smtpServer.Pos(";");
-					smtpServerParams[t] = smtpServer.SubString(1, find - 1);
-					smtpServer.Delete(1, find);
-				};
-				if (GetDomain(AuthLogin).Compare(smtpServerParams[0]) == 0) {
-					smtpHost = smtpServerParams[1];
-					smtpPort = smtpServerParams[2];
-					if (smtpServerParams[3].Compare(cp("Да")) == 0) {
-						ssl = true;
-					}
-					else {
-						ssl = false;
-					}
-					if (smtpServerParams[4].Compare(cp("Да")) == 0) {
-						find = AuthLogin.Pos("@");
-						AuthLogin = AuthLogin.SubString(1, find - 1);
-					};
-					if (smtpServerParams[5].Compare("HELO") == 0) {
-						td->indexHeloEhlo = 1;
-					};
-					if (smtpServerParams[5].Compare("EHLO") == 0) {
-						td->indexHeloEhlo = 2;
-					};
-					break;
-				};
-			}
-		}
-		else {
-			if (td->Autodetected == true) {
-				smtpHost = AutoDetected(recipientDomain);
-				// автоопределение mx сервера по домену
-			}
-			if (smtpHost.Length() == 0) {
-				smtpHost = td->SelectMx;
-			}
-		}
+		SendTarget target = td->UseAuth ? AccountTarget(td, AuthLogin) :
+			MxTarget(td, recipientDomain);
 		// Расшифровываем макросы
-		HeloName = DecodingMacros(td->HeloNameStatic, DecodingMessage,
-			DecodingFromName, DecodingFromAddress, DecodingSubject,
-			DecodingEncoding, DecodingBoundary, ProxyHost, recipient, td);
 		DecodingFromName =
 			DecodingMacros(td->tHeaderSettings.tFromName
 			[rand() % td->tHeaderSettings.tCountFromName], DecodingMessage,
@@ -2495,8 +2679,14 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 				DecodingFromName, DecodingFromAddress, DecodingSubject,
 				DecodingEncoding, DecodingBoundary, ProxyHost, recipient, td);
 		};
+		// HELO after the sender: its macros may use the sender of this letter.
+		HeloName = DecodingMacros(td->HeloNameStatic, DecodingMessage,
+			DecodingFromName, DecodingFromAddress, DecodingSubject,
+			DecodingEncoding, DecodingBoundary, ProxyHost, recipient, td);
+		HeloName = String(sendlogic::HeloOrDefault(Bytes8(HeloName),
+			Bytes8(DecodingFromAddress)).c_str());
 		for (int i = 0; i < 9; i++) {
-			DecodingBoundary[0] = DecodingMacros(td->tHeaderSettings.tBoundary,
+			DecodingBoundary[i] = DecodingMacros(td->tHeaderSettings.tBoundary,
 				DecodingMessage, DecodingFromName, DecodingFromAddress,
 				DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
 				recipient, td);
@@ -2517,204 +2707,58 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			recipient, td);
 		wireMessage = PrepareWireMessage(DecodingHeader, DecodingFromAddress,
 			td);
-		DecodingHeader = wireMessage;
-
-		while (1) {
-			cmd = "";
-			if (td->UseAuth == false) {
-				td->indexHeloEhlo = td->heloEhloIndex;
-			}
-			{
-				// Connect, TLS ("SSL: Да"), greeting, EHLO/HELO and STARTTLS
-				// by the campaign's TLS profile; every step goes to the log.
-				SmtpOpenParams sp;
-				sp.tcp = tcp;
-				sp.tls = td->tls;
-				sp.host = smtpHost;
-				sp.port = smtpPort;
-				sp.implicitTls = ssl;
-				sp.heloMode = td->indexHeloEhlo;
-				sp.heloName = HeloName;
-				// A client certificate only when we are the sending server (MX).
-				sp.certName = td->UseAuth ? String() : HeloName;
-				sp.proxyKey = td->UseProxy ? ProxyHost + ":" + ProxyPort : String();
-				sp.timeout = td->timeout;
-				sp.verbose = true;
-				int company = td->IndexCompany;
-				String companyName = td->nameCompany;
-				sp.log = [company, companyName](const String &text) {
-					WriteLog(company, companyName, text);
-				};
-				SmtpOpenInfo si;
-				if (SmtpOpen(sp, si, cmd) != SmtpOpenOk)
-					break;
-				if (si.encrypted)
-					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Профиль TLS: ") + td->tlsProfileName);
-				else
-					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Соединение без шифрования"));
-			}
-			if (td->UseAuth == true) {
-				// AUTH LOGIN
-				cmd = "AUTH LOGIN";
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 334)
-					break;
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-				// LOGIN
-				cmd = EncodeBase64(AuthLogin);
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 334)
-					break;
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-				// PASS
-				cmd = EncodeBase64(AuthPass);
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 235)
-					break;
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-				// MAIL FROM
-				cmd = "MAIL FROM: <" + AuthEmail + "> SIZE=" +
-					DecodingHeader.Length();
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 250)
-					break;
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			}
-			else {
-				// MAIL FROM
-				cmd = "MAIL FROM: <" + DecodingFromAddress + "> SIZE=" +
-					DecodingHeader.Length();
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 250)
-					break;
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			}
-			// RCPT TO
-			cmd = "RCPT TO: <" + recipientLogin + "@" + recipientDomain + ">";
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-			tcp->SendString(cmd + CRLF);
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			if (SMTPResultDecode(cmd) != 250)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			// DATA
-			cmd = "DATA";
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-			tcp->SendString(cmd + CRLF);
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			if (SMTPResultDecode(cmd) != 354)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			// заголовок
-			cmd = DecodingHeader;
-			if (cmd.Length() > 5000) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Клиент: (длинный заголовок)"));
-			}
-			else {
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-			}
-			tcp->SendString(SmtpDataPayload(wireMessage));
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			if (SMTPResultDecode(cmd) != 250)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			// QUIT
-			cmd = "RSET";
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-			tcp->SendString(cmd + CRLF);
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			if (SMTPResultDecode(cmd) != 250)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			// QUIT
-			cmd = "QUIT";
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Клиент: ") + cmd);
-			tcp->SendString(cmd + CRLF);
-			cmd = tcp->RecvString(td->timeout);
-			if (tcp->LastError > 0)
-				break;
-			if (SMTPResultDecode(cmd) != 221)
-				break;
-			WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-			cmd = "";
-			WriteStatus(tr("Отправлено ") + MyTimeString(Now().CurrentTime()),
-				false, "");
-
-			break;
-		}
-		if (tcp->LastError > 0) {
+		WriteLog(td->IndexCompany, td->nameCompany,
+			tr("SMTP-диалог: ") + td->dialogName);
+		if (td->HeloNameStatic.Trim().IsEmpty())
 			WriteLog(td->IndexCompany, td->nameCompany,
-				IntToStr(tcp->LastError) + " " + tcp->LastErrorDesc);
-			WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
-				IntToStr(tcp->LastError) + " " + tcp->LastErrorDesc);
+				tr("HELO-имя пустое, используется ") + HeloName);
+		if (!target.error.IsEmpty()) {
+			WriteLog(td->IndexCompany, td->nameCompany,
+				tr("Ошибка: ") + target.error);
+			WriteStatus(tr("Ошибка ") + NowText(), true, target.error);
 		}
 		else {
-			if (cmd.Length() > 0) {
-				WriteLog(td->IndexCompany, td->nameCompany, tr("Сервер: ") + cmd);
-				WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
-					tr("Сервер: ") + cmd);
+			SmtpSendParams sp;
+			FillSendParams(sp, td, tcp, target, HeloName, ProxyHost, ProxyPort,
+				true);
+			std::vector<String> to;
+			to.push_back(recipientLogin + "@" + recipientDomain);
+			sp.vars = DialogVars(td, HeloName, DecodingFromAddress, to,
+				wireMessage, AuthLogin, AuthPass);
+			SmtpSendResult res = SmtpSendMessage(sp);
+			if (res.encrypted)
+				WriteLog(td->IndexCompany, td->nameCompany,
+					tr("Профиль TLS: ") + td->tlsProfileName + " (" + res.tlsLine +
+					")");
+			else if (!res.connectError)
+				WriteLog(td->IndexCompany, td->nameCompany,
+					tr("Соединение без шифрования"));
+			if (!res.connectError && res.dialog.outcome == smtpdialog::OutSent) {
+				WriteStatus(tr("Отправлено ") + NowText(), false, "");
+				WriteLog(td->IndexCompany, td->nameCompany,
+					tr("Успешно отправлено"));
 			}
 			else {
 				WriteLog(td->IndexCompany, td->nameCompany,
-				tr("Успешно отправлено"));
+					tr("Ошибка: ") + res.reply);
+				WriteStatus(tr("Ошибка ") + NowText(), true, res.reply);
 			}
 		}
 	}
 	catch (Exception &e) {
 		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + e.Message);
-		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
-			e.Message);
-	}
-	catch (System::Sysutils::Exception * ex) {
-		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка: ") + ex->Message);
-		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
-			ex->Message);
+		WriteStatus(tr("Ошибка ") + NowText(), true, e.Message);
 	}
 	catch (...) {
 		WriteLog(td->IndexCompany, td->nameCompany, tr("Ошибка"));
-		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), false, "");
+		WriteStatus(tr("Ошибка ") + NowText(), false, "");
 	}
 	try {
-		delete tempList;
 		delete td;
 		delete tcp;
 	}
 	catch (...) {
-		WriteLog(td->IndexCompany, td->nameCompany,
-			tr("Ошибка удаления компонентов"));
-		WriteStatus(tr("Ошибка ") + MyTimeString(Now().CurrentTime()), true,
-			tr("Ошибка удаления компонентов"));
+		//
 	};
 	ExitThread(0u);
 	return 0;
@@ -2757,696 +2801,354 @@ int SaveLogs(int i, int c, String name, String t, int index) {
 	return 0;
 }
 
+// Waits while the campaign pause gate is closed (pause after N letters or a
+// filter freeze); false when "Stop" is pressed.
+bool WaitPauseGate(ThreadData *td) {
+	sendlogic::PauseGate &gate = g_pauseGate[td->IndexCompany];
+	for (;;) {
+		long long left = gate.RemainingMs(GetTickCount64());
+		if (left <= 0)
+			break;
+		if (CheckStart(td->IndexCompany) == false)
+			return false;
+		SleepEx(left > 1000 ? 1000 : (DWORD)left, false);
+	}
+	if (gate.TakeEndNotice(GetTickCount64()))
+		WriteLog(td->IndexCompany, td->nameCompany, tr("Пауза закончилась"));
+	return true;
+}
+
+// True while the base of the campaign still has recipients.
+bool BaseHasMore(int i) {
+	WaitForSingleObject(hMutex[i][9], INFINITE);
+	bool more = globalIndexFullBase[i] < Form1->FullBase[i]->Count;
+	ReleaseMutex(hMutex[i][9]);
+	return more;
+}
+
+bool IsTestUser(ThreadData *td, const String &line) {
+	if (td->sendTestUser == false)
+		return false;
+	for (int g = 0; g < td->countTestUser; g++)
+		if (line.Compare(td->testUsers[g]) == 0)
+			return true;
+	return false;
+}
+
 DWORD WINAPI MainThread(LPVOID lpParameter) {
-	// Переменные
-	// SleepEx(20000,false);
-	String DecodingMessage;
-	String DecodingFromName;
-	String DecodingFromAddress;
-	String DecodingSubject;
-	String DecodingEncoding;
-	String DecodingBoundary[9];
-	String DecodingHeader;
-	AnsiString wireMessage; // exact bytes for DATA (CRLF, DKIM)
-	String recipient[1000];
-	String recipientLogin[1000];
-	String recipientName[1000];
-	String recipientDomain[1000];
-	String AuthLogin;
-	String AuthPass;
-	String AuthEmail, AuthAccount;
-	String HeloName;
-	String MailAgent;
-	String Proxy, ProxyHost, ProxyPort, ProxyLogin, ProxyPass;
-	String smtpHost, smtpPort;
-	String temp;
-	String cmd;
-	bool useEhlo = true;
-	bool ssl = false;
-	bool errorConnect = false;
-	bool errorSend = false;
-	String smtpServer, smtpServerParams[6];
-	TStringList *tempList = new TStringList;
-	int find;
-	int iterationSleep = 1;
-	bool sleep;
-	int timeSleep;
-	int countRecipient;
-	int tSucc, tErr;
-	int succErr;
-	bool findTestUser;
-	String LogFrom;
-	String LogProxy;
-	unsigned short hh1, mm1, ss1, ms1;
-	String errorIndex;
-	DecodeTime(Now(), hh1, mm1, ss1, ms1);
-	srand(hh1 + mm1 + ss1 + ms1);
-	ThreadData * td = (ThreadData*)lpParameter;
-	TTCPBlockSocket *tcp;
-	tcp = new TTCPBlockSocket;
+	ThreadData *td = (ThreadData*)lpParameter;
+	const int company = td->IndexCompany;
+	srand(sendlogic::ThreadSeed(GetTickCount64(), td->NumberOfThread,
+		GetCurrentThreadId()));
+	TTCPBlockSocket *tcp = new TTCPBlockSocket;
 	tcp->SocksTimeout = td->timeout;
 	tcp->SetSendTimeout(td->timeout);
 	tcp->SetRecvTimeout(td->timeout);
 	tcp->SetTimeout(td->timeout);
-	tcp->NonBlockMode = false; ;
-
-	TDateTime timeOut;
+	tcp->NonBlockMode = false;
 	// Статистика
-	WaitForSingleObject(hMutex[td->IndexCompany][1], INFINITE);
-	Form1->StatCompany[td->IndexCompany].statBeginTime = Now();
-	// Время начала работы потока
-	Form1->StatCompany[td->IndexCompany].statThreadsCount++;
-	ReleaseMutex(hMutex[td->IndexCompany][1]);
+	WaitForSingleObject(hMutex[company][1], INFINITE);
+	Form1->StatCompany[company].statBeginTime = Now();
+	Form1->StatCompany[company].statThreadsCount++;
+	ReleaseMutex(hMutex[company][1]);
+	std::wstring carry; // MX mode: the next recipient of another domain
+	bool tlsLogged = false;
 	while (1) {
-		try {
-			// "обнуление" переменных
-			DecodingMessage = "";
-			LogFrom = "";
-			LogProxy = "";
-			DecodingFromName = "";
-			DecodingFromAddress = "";
-			DecodingSubject = "";
-			DecodingHeader = "";
-			AuthLogin = "";
-			AuthPass = "";
-			AuthEmail = "";
-			AuthAccount = "";
-			HeloName = "";
-			MailAgent = "";
-			Proxy = "";
-			ProxyHost = "";
-			ProxyPort = "";
-			ProxyLogin = "";
-			ProxyPass = "";
-			smtpHost = "";
-			smtpPort = "25";
-			temp = "";
-			cmd = "";
-			ssl = false;
-			find = 0;
-			// countRecipient = 0;
-			tSucc = 0;
-			tErr = 0;
-			// пауза по фильтру
-			sleep = false;
-			timeSleep = 0;
-			errorIndex = "0x001";
-			WaitForSingleObject(hMutex[td->IndexCompany][25], INFINITE);
-			if (Form1->sleepInThread[td->IndexCompany] == true) {
-				sleep = true;
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" заснул на ") + IntToStr
-					(Form1->sleepInThreadTime[td->IndexCompany]) + tr(" минут..."));
-				timeSleep = Form1->sleepInThreadTime[td->IndexCompany];
-			};
-			ReleaseMutex(hMutex[td->IndexCompany][25]);
-			errorIndex = "0x002";
-			if (sleep == true) {
-				for (int g = 0; g < timeSleep * 60; g++) {
-					SleepEx(1000, false);
-					if (CheckStart(td->IndexCompany) == false)
-						break; // проверка на стоп
-				};
-				WaitForSingleObject(hMutex[td->IndexCompany][25], INFINITE);
-				Form1->sleepInThread[td->IndexCompany] = false;
-				ReleaseMutex(hMutex[td->IndexCompany][25]);
-			};
-			errorIndex = "0x003";
-			// Проверка на сон
-			if (td->sleep == true) {
-				if (td->sleeped == true) {
-					for (int t = 0; t < td->sleepTime * 60; t++) {
-						SleepEx(1000, false);
-						if (CheckStart(td->IndexCompany) == false)
-							break; // проверка на стоп
-					}
-					td->sleeped == false;
-				}
+		// The base is over: no pause to wait for, the thread ends.
+		if (carry.empty() && !BaseHasMore(company))
+			break;
+		if (!WaitPauseGate(td))
+			break;
+		if (CheckStart(company) == false)
+			break; // проверка на стоп
+		// Recipients of one message (one domain in MX mode).
+		std::vector<String> recipient;
+		{
+			int count = td->TOBCCOt + rand() % (td->TOBCCDo - td->TOBCCOt + 1);
+			std::vector<std::wstring> batch;
+			WaitForSingleObject(hMutex[company][9], INFINITE);
+			try {
+				batch = sendlogic::TakeBatch(count, !td->UseAuth, carry,
+					[company]() {
+						return std::wstring(GetRecipient(company).c_str());
+					});
 			}
-			errorIndex = "0x004";
-			if (CheckStart(td->IndexCompany) == false)
-				break; // проверка на стоп
-			// Получатели
-			if (errorConnect == false) {
-				countRecipient =
-					td->TOBCCOt + rand() % (td->TOBCCDo - td->TOBCCOt + 1);
-				td->recipients = "";
-				WaitForSingleObject(hMutex[td->IndexCompany][9], INFINITE);
-				for (int i = 0; i < countRecipient; i++) {
-					recipient[i] = GetRecipient(td->IndexCompany);
-					td->recipients += recipient[i] + ", ";
-				}
-				ReleaseMutex(hMutex[td->IndexCompany][9]);
-				errorIndex = "0x005";
-				td->recipients.Delete(td->recipients.Length() - 1, 2);
-				if (recipient[countRecipient - 1].Length() == 0) {
-					break;
-				}
-				// Стастистика
-				WaitForSingleObject(hMutex[td->IndexCompany][1], INFINITE);
-				Form1->StatCompany[td->IndexCompany].statSelect +=
-					countRecipient;
-				ReleaseMutex(hMutex[td->IndexCompany][1]);
-				errorIndex = "0x006";
-				// Сохранение отправленных
-				WaitForSingleObject(hMutex[td->IndexCompany][11], INFINITE);
-				for (int i = 0; i < countRecipient; i++) {
-					temp = recipient[i];
-					if (td->sendTestUser == true) {
-						findTestUser = false;
-						for (int g = 0; g < td->countTestUser; g++) {
-							if (temp.Compare(td->testUsers[g]) == 0) {
-								findTestUser = true;
-								break;
-							};
-						};
-						if (findTestUser == false) {
-							Form1->SaveSendedList[td->IndexCompany]->Append
-								(recipient[i]);
-						};
-					}
-					else {
-						Form1->SaveSendedList[td->IndexCompany]->Append
-							(recipient[i]);
-					};
-				};
-				ReleaseMutex(hMutex[td->IndexCompany][11]);
-				errorIndex = "0x007";
+			catch (...) {
 				//
 			}
-			errorConnect = true;
-			tcp->SocksResolver = td->socksResolver;
+			ReleaseMutex(hMutex[company][9]);
+			for (size_t k = 0; k < batch.size(); k++)
+				recipient.push_back(String(batch[k].c_str()));
+		}
+		if (recipient.empty())
+			break; // the base is over
+		const int n = (int)recipient.size();
+		td->recipients = "";
+		for (int k = 0; k < n; k++) {
+			if (k > 0)
+				td->recipients += ", ";
+			td->recipients += recipient[k];
+		}
+		WaitForSingleObject(hMutex[company][1], INFINITE);
+		Form1->StatCompany[company].statSelect += n;
+		ReleaseMutex(hMutex[company][1]);
 
-			errorIndex = "0x008";
-			// расчлененка прокси
-			for (int i = 0; i < countRecipient; i++) {
-				DecodeRecipient(recipient[i], recipientLogin[i],
-					recipientDomain[i], recipientName[i]);
-				// расчлененка получателя
+		std::vector<String> fail(n); // "" = sent, else the reply or reason
+		std::vector<String> address(n);
+		bool finished = true;        // false: stopped, the letter goes back
+		bool noAccounts = false;
+		String DecodingFromAddress, LogProxy, ProxyHost, ProxyPort, AuthLogin,
+			AuthPass, AuthEmail;
+		String DecodingHeader;
+		SendTarget target;
+		DWORD started = GetTickCount();
+		try {
+			String DecodingMessage, DecodingFromName, DecodingSubject,
+				DecodingEncoding, DecodingBoundary[9], HeloName, ProxyLogin,
+				ProxyPass;
+			std::vector<String> login(n), domain(n), name(n);
+			for (int k = 0; k < n; k++) {
+				DecodeRecipient(recipient[k], login[k], domain[k], name[k]);
+				address[k] = login[k] + "@" + domain[k];
 			}
-			errorIndex = "0x009";
-			td->tHeaderSettings.tRecipientName = recipientName[0];
-			// Дальше пригодится имя в макросах
+			td->tHeaderSettings.tRecipientName = name[0];
+			LogProxy = tr("не используется");
 			if (td->UseProxy == true) {
-				Proxy = GetProxy(td->ProxyRandom, td->IndexCompany);
-				errorIndex = "0x010";
-				// выбираем прокси
-				DecodeProxy(Proxy, ProxyHost, ProxyPort, ProxyLogin, ProxyPass);
-				errorIndex = "0x011";
-				tcp->SocksIP = ProxyHost;
-				tcp->SocksPort = ProxyPort;
-				tcp->SocksUsername = ProxyLogin;
-				tcp->SocksPassword = ProxyPass;
-				tcp->SocksTimeout = td->timeout;
+				DecodeProxy(GetProxy(td->ProxyRandom, company), ProxyHost,
+					ProxyPort, ProxyLogin, ProxyPass);
 				LogProxy = ProxyHost + ":" + ProxyPort;
-				if (ProxyLogin.Length() > 0)
-					LogProxy += ":" + ProxyLogin;
-				if (ProxyPass.Length() > 0)
-					LogProxy += ":" + ProxyPass;
 			}
-			else {
-				LogProxy = tr("не используется");
-			}
-			errorIndex = "0x012";
 			if (td->UseAuth == true) {
-				AuthAccount = GetAuthAccount(td->AuthRandom, td->IndexCompany);
+				String AuthAccount = GetAuthAccount(td->AuthRandom, company);
 				if (AuthAccount.Length() == 0) {
-					WriteLog(td->IndexCompany, td->nameCompany,
-						tr("Кончились аккаунты"));
-					break;
-				}
-				errorIndex = "0x013";
-				// Выбираем аккаунт
-				AuthAccount = DecodingMacros(AuthAccount, "", "", "", "", "",
-					DecodingBoundary, "", "", td); // Юзаем макросы если есть
-				errorIndex = "0x014";
-				DecodeAuthAccount(AuthAccount, AuthLogin, AuthPass, AuthEmail);
-				// расчлененка аккаунта
-				if (AuthEmail.Length() == 0)
-					AuthEmail = AuthLogin;
-				smtpHost = "smtp." + GetDomain(AuthLogin);
-				errorIndex = "0x015";
-				for (int y = 0; y < td->smtpServersCount; y++) {
-					smtpServer = td->smtpServers[y];
-					for (int t = 0; t < 6; t++) {
-						find = smtpServer.Pos(";");
-						smtpServerParams[t] = smtpServer.SubString(1, find - 1);
-						smtpServer.Delete(1, find);
-					};
-					if (GetDomain(AuthLogin).Compare(smtpServerParams[0]) == 0)
-					{
-						smtpHost = smtpServerParams[1];
-						smtpPort = smtpServerParams[2];
-						if (smtpServerParams[3].Compare(cp("Да")) == 0) {
-							ssl = true;
-						}
-						else {
-							ssl = false;
-						}
-						if (smtpServerParams[4].Compare(cp("Да")) == 0) {
-							find = AuthLogin.Pos("@");
-							AuthLogin = AuthLogin.SubString(1, find - 1);
-						};
-						if (smtpServerParams[5].Compare("HELO") == 0) {
-							td->indexHeloEhlo = 1;
-						};
-						if (smtpServerParams[5].Compare("EHLO") == 0) {
-							td->indexHeloEhlo = 2;
-						};
-						break;
-					};
-				}
-				errorIndex = "0x016";
-			}
-			else {
-				if (td->Autodetected == true) {
-					smtpHost = AutoDetected(recipientDomain[0]);
-					// автоопределение mx сервера по домену
-				}
-				if (smtpHost.Length() == 0) {
-					smtpHost = td->SelectMx;
-				}
-			}
-			errorIndex = "0x017";
-			// Расшифровываем макросы
-			HeloName = DecodingMacros(td->HeloNameStatic, DecodingMessage,
-				DecodingFromName, DecodingFromAddress, DecodingSubject,
-				DecodingEncoding, DecodingBoundary, ProxyHost,
-				recipient[0], td);
-			errorIndex = "0x018";
-			DecodingFromName =
-				DecodingMacros(td->tHeaderSettings.tFromName
-				[rand() % td->tHeaderSettings.tCountFromName], DecodingMessage,
-				DecodingFromName, DecodingFromAddress, DecodingSubject,
-				DecodingEncoding, DecodingBoundary, ProxyHost,
-				recipient[0], td);
-			errorIndex = "0x019";
-			DecodingSubject =
-				DecodingMacros(td->tHeaderSettings.tSubject
-				[rand() % td->tHeaderSettings.tCountSubject], DecodingMessage,
-				DecodingFromName, DecodingFromAddress, DecodingSubject,
-				DecodingEncoding, DecodingBoundary, ProxyHost,
-				recipient[0], td);
-			DecodingEncoding =
-				DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
-				(rand() % td->tHeaderSettings.tEncodingList->Count),
-				DecodingMessage, DecodingFromName, DecodingFromAddress,
-				DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
-				recipient[0], td);
-			errorIndex = "0x020";
-			if (td->UseAuth == false) {
-				DecodingFromAddress =
-					DecodingMacros(td->tHeaderSettings.tFromAddress
-					[rand() % td->tHeaderSettings.tCountFromAddress],
-					DecodingMessage, DecodingFromName, DecodingFromAddress,
-					DecodingSubject, DecodingEncoding, DecodingBoundary,
-					ProxyHost, recipient[0], td);
-			}
-			else {
-				DecodingFromAddress = DecodingMacros(AuthEmail, DecodingMessage,
-					DecodingFromName, DecodingFromAddress, DecodingSubject,
-					DecodingEncoding, DecodingBoundary, ProxyHost,
-					recipient[0], td);
-			};
-			errorIndex = "0x021";
-			for (int k = 0; k < 9; k++) {
-				DecodingBoundary[k] =
-					DecodingMacros(td->tHeaderSettings.tBoundary,
-					DecodingMessage, DecodingFromName, DecodingFromAddress,
-					DecodingSubject, DecodingEncoding, DecodingBoundary,
-					ProxyHost, recipient[0], td);
-			}
-			errorIndex = "0x022";
-			if (td->CountMessages == 0) {
-				DecodingMessage = "";
-			}
-			else {
-				DecodingMessage =
-					DecodingMacros(td->Messages[rand() % td->CountMessages],
-					DecodingMessage, DecodingFromName, DecodingFromAddress,
-					DecodingSubject, DecodingEncoding, DecodingBoundary,
-					ProxyHost, recipient[0], td);
-			}
-			errorIndex = "0x023";
-			DecodingHeader =
-				DecodingMacros(td->Headers[rand() % td->CountHeaders],
-				DecodingMessage, DecodingFromName, DecodingFromAddress,
-				DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
-				recipient[0], td);
-			wireMessage = PrepareWireMessage(DecodingHeader,
-				DecodingFromAddress, td);
-			DecodingHeader = wireMessage;
-			errorIndex = "0x024";
-			errorConnect = false;
-			errorSend = false;
-			// SleepEx(1000, false);
-			errorIndex = "0x025";
-			while (1) {
-				if (CheckStart(td->IndexCompany) == false)
-					break; // проверка на стоп
-				errorConnect = true;
-				errorSend = true;
-
-				// errorConnect = false;
-				// errorSend = false;
-				// SleepEx(1000,false);
-
-				if (td->UseAuth == false) {
-					td->indexHeloEhlo = td->heloEhloIndex;
-				}
-				{
-					// Connect, TLS ("SSL: Да"), greeting, EHLO/HELO and STARTTLS
-					// by the campaign's TLS profile (SmtpTls). A connect error is
-					// retried; a TLS rule or SMTP error is a send error.
-					SmtpOpenParams sp;
-					sp.tcp = tcp;
-					sp.tls = td->tls;
-					sp.host = smtpHost;
-					sp.port = smtpPort;
-					sp.implicitTls = ssl;
-					sp.heloMode = td->indexHeloEhlo;
-					sp.heloName = HeloName;
-					sp.certName = td->UseAuth ? String() : HeloName;
-					sp.proxyKey = td->UseProxy ? ProxyHost + ":" + ProxyPort :
-						String();
-					sp.timeout = td->timeout;
-					int company = td->IndexCompany;
-					String companyName = td->nameCompany;
-					sp.log = [company, companyName](const String &text) {
-						WriteLog(company, companyName, text);
-					};
-					SmtpOpenInfo si;
-					SmtpOpenResult opened = SmtpOpen(sp, si, cmd);
-					if (SmtpErrorIsConnect(opened))
-						break;
-					errorIndex = "0x026";
-					errorConnect = false;
-					if (opened != SmtpOpenOk)
-						break;
-				}
-				errorIndex = "0x027";
-				timeOut = Now().CurrentTime();
-				errorIndex = "0x028";
-				if (td->UseAuth == true) {
-					// AUTH LOGIN
-					cmd = "AUTH LOGIN";
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 334)
-						break;
-					// LOGIN
-					cmd = EncodeBase64(AuthLogin);
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 334)
-						break;
-					// PASS
-					cmd = EncodeBase64(AuthPass);
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 235)
-						break;
-					// MAIL FROM
-					cmd = "MAIL FROM: <" + DecodingFromAddress + "> SIZE=" +
-						DecodingHeader.Length();
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 250)
-						break;
+					noAccounts = true;
+					finished = false;
 				}
 				else {
-					// MAIL FROM
-					cmd = "MAIL FROM: <" + DecodingFromAddress + "> SIZE=" +
-						DecodingHeader.Length();
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 250)
-						break;
+					AuthAccount = DecodingMacros(AuthAccount, "", "", "", "", "",
+						DecodingBoundary, "", "", td);
+					DecodeAuthAccount(AuthAccount, AuthLogin, AuthPass, AuthEmail);
+					if (AuthEmail.Length() == 0)
+						AuthEmail = AuthLogin;
 				}
-				errorIndex = "0x029";
-				// RCPT TO
-				for (int i = 0; i < countRecipient; i++) {
-					cmd = "RCPT TO: <" + recipientLogin[i] + "@" +
-						recipientDomain[i] + ">";
-					tcp->SendString(cmd + CRLF);
-					cmd = tcp->RecvString(td->timeout);
-					if (tcp->LastError > 0)
-						break;
-					if (SMTPResultDecode(cmd) != 250) {
-						WriteLog(td->IndexCompany, td->nameCompany,
-							tr("Сервер: ") + cmd);
-						tErr++;
-						bool findTestUser = false;
-						if (td->sendTestUser == true) {
-							temp = recipient[i];
-							find = temp.Pos(";");
-							for (int g = 0; g < td->countTestUser; g++) {
-								if (temp.Compare(td->testUsers[g]) == 0) {
-									findTestUser = true;
-									break;
-								};
-							};
-						};
-						if (findTestUser == false) {
-							WaitForSingleObject(hMutex[td->IndexCompany][12],
-								INFINITE);
-							SendError(cmd, td->FilterText, td->CountFiltes,
-								td->CountInFilter, td->FiltersName,
-								td->FilterOptions, DecodingHeader, smtpHost,
-								ProxyHost, ProxyPort, recipient[i], td->Path,
-								td->IndexCompany,
-								countRecipient, AuthLogin, AuthPass, AuthEmail);
-							ReleaseMutex(hMutex[td->IndexCompany][12]);
-							SaveLogs(td->NumberOfThread, td->ThreadsCount,
-								td->nameCompany,
-								MyTimeString(Now().CurrentTime()) + ";" +
-								DecodingFromAddress + ";" + recipientLogin[i] +
-								"@" + recipientDomain[i] + ";" + LogProxy +
-								";" + cmd, td->IndexCompany);
-							recipient[i] = "";
-						};
-
+			}
+			if (finished) {
+				DecodingFromName =
+					DecodingMacros(td->tHeaderSettings.tFromName
+					[rand() % td->tHeaderSettings.tCountFromName],
+					DecodingMessage, DecodingFromName, DecodingFromAddress,
+					DecodingSubject, DecodingEncoding, DecodingBoundary,
+					ProxyHost, recipient[0], td);
+				DecodingSubject =
+					DecodingMacros(td->tHeaderSettings.tSubject
+					[rand() % td->tHeaderSettings.tCountSubject],
+					DecodingMessage, DecodingFromName, DecodingFromAddress,
+					DecodingSubject, DecodingEncoding, DecodingBoundary,
+					ProxyHost, recipient[0], td);
+				DecodingEncoding =
+					DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
+					(rand() % td->tHeaderSettings.tEncodingList->Count),
+					DecodingMessage, DecodingFromName, DecodingFromAddress,
+					DecodingSubject, DecodingEncoding, DecodingBoundary,
+					ProxyHost, recipient[0], td);
+				if (td->UseAuth == false)
+					DecodingFromAddress =
+						DecodingMacros(td->tHeaderSettings.tFromAddress
+						[rand() % td->tHeaderSettings.tCountFromAddress],
+						DecodingMessage, DecodingFromName, DecodingFromAddress,
+						DecodingSubject, DecodingEncoding, DecodingBoundary,
+						ProxyHost, recipient[0], td);
+				else
+					DecodingFromAddress = DecodingMacros(AuthEmail,
+						DecodingMessage, DecodingFromName, DecodingFromAddress,
+						DecodingSubject, DecodingEncoding, DecodingBoundary,
+						ProxyHost, recipient[0], td);
+				// HELO after the sender: its macros may use this letter's sender.
+				HeloName = DecodingMacros(td->HeloNameStatic, DecodingMessage,
+					DecodingFromName, DecodingFromAddress, DecodingSubject,
+					DecodingEncoding, DecodingBoundary, ProxyHost, recipient[0],
+					td);
+				HeloName = String(sendlogic::HeloOrDefault(Bytes8(HeloName),
+					Bytes8(DecodingFromAddress)).c_str());
+				for (int k = 0; k < 9; k++)
+					DecodingBoundary[k] =
+						DecodingMacros(td->tHeaderSettings.tBoundary,
+						DecodingMessage, DecodingFromName, DecodingFromAddress,
+						DecodingSubject, DecodingEncoding, DecodingBoundary,
+						ProxyHost, recipient[0], td);
+				if (td->CountMessages > 0)
+					DecodingMessage =
+						DecodingMacros(td->Messages[rand() % td->CountMessages],
+						DecodingMessage, DecodingFromName, DecodingFromAddress,
+						DecodingSubject, DecodingEncoding, DecodingBoundary,
+						ProxyHost, recipient[0], td);
+				DecodingHeader =
+					DecodingMacros(td->Headers[rand() % td->CountHeaders],
+					DecodingMessage, DecodingFromName, DecodingFromAddress,
+					DecodingSubject, DecodingEncoding, DecodingBoundary,
+					ProxyHost, recipient[0], td);
+				AnsiString wireMessage = PrepareWireMessage(DecodingHeader,
+					DecodingFromAddress, td);
+				DecodingHeader = wireMessage;
+				target = td->UseAuth ? AccountTarget(td, AuthLogin) :
+					MxTarget(td, domain[0]);
+				if (!target.error.IsEmpty()) {
+					for (int k = 0; k < n; k++)
+						fail[k] = target.error;
+				}
+				else {
+					SmtpSendResult res;
+					bool connected = false;
+					for (int tries = 0; tries < sendlogic::kConnectTries; tries++) {
+						if (CheckStart(company) == false) {
+							finished = false;
+							break;
+						}
+						if (tries > 0 && td->UseProxy == true) {
+							DecodeProxy(GetProxy(td->ProxyRandom, company),
+								ProxyHost, ProxyPort, ProxyLogin, ProxyPass);
+							LogProxy = ProxyHost + ":" + ProxyPort;
+						}
+						tcp->SocksResolver = td->socksResolver;
+						tcp->SocksIP = td->UseProxy ? ProxyHost : String();
+						tcp->SocksPort = ProxyPort;
+						tcp->SocksUsername = ProxyLogin;
+						tcp->SocksPassword = ProxyPass;
+						tcp->SocksTimeout = td->timeout;
+						SmtpSendParams sp;
+						FillSendParams(sp, td, tcp, target, HeloName, ProxyHost,
+							ProxyPort, false);
+						sp.vars = DialogVars(td, HeloName, DecodingFromAddress,
+							address, wireMessage, AuthLogin, AuthPass);
+						res = SmtpSendMessage(sp);
+						if (!res.connectError) {
+							connected = true;
+							break;
+						}
+						WriteLog(company, td->nameCompany, res.reply);
+					}
+					if (finished && !connected) {
+						for (int k = 0; k < n; k++)
+							fail[k] = tr("не удалось подключиться: ") + res.reply;
+					}
+					else if (finished) {
+						const smtpdialog::Result &d = res.dialog;
+						bool known = d.rcptAccepted.size() == (size_t)n;
+						for (int k = 0; k < n; k++) {
+							String own = known && !d.rcptReplies[k].empty() ?
+								String(AnsiString(d.rcptReplies[k].c_str())) :
+								String();
+							bool refused = known && !d.rcptReplies[k].empty() &&
+								!d.rcptAccepted[k];
+							if (d.outcome == smtpdialog::OutSent) {
+								if (refused)
+									fail[k] = own;
+							}
+							else if (d.outcome == smtpdialog::OutCancelled)
+								finished = false;
+							else
+								fail[k] = refused ? own : res.reply;
+						}
+						if (res.encrypted && !tlsLogged) {
+							tlsLogged = true;
+							WriteLog(company, td->nameCompany, tr("Поток номер ") +
+								IntToStr(td->NumberOfThread) + ": TLS " +
+								res.tlsLine);
+						}
 					}
 				}
-				errorIndex = "0x030";
-				// DATA
-				cmd = "DATA";
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 354)
-					break;
-				// заголовок
-				errorIndex = "0x031";
-				tcp->SendString(SmtpDataPayload(wireMessage));
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 250)
-					break;
-				errorSend = false;
-				// QUIT
-				errorIndex = "0x032";
-				cmd = "QUIT";
-				tcp->SendString(cmd + CRLF);
-				cmd = tcp->RecvString(td->timeout);
-				if (tcp->LastError > 0)
-					break;
-				if (SMTPResultDecode(cmd) != 221)
-					break;
-				cmd = "";
+			}
+		}
+		catch (Exception &e) {
+			finished = true;
+			for (int k = 0; k < n; k++)
+				fail[k] = e.Message;
+		}
+		catch (...) {
+			finished = true;
+			for (int k = 0; k < n; k++)
+				fail[k] = tr("необрабатываемое исключение");
+		}
+		if (!finished) {
+			// Stopped (or no accounts left) before the letter went: it is not
+			// counted and goes again on "Continue".
+			WaitForSingleObject(hMutex[company][1], INFINITE);
+			Form1->StatCompany[company].statSelect -= n;
+			ReleaseMutex(hMutex[company][1]);
+			if (noAccounts) {
+				WriteLog(company, td->nameCompany, tr("Кончились аккаунты"));
 				break;
 			}
-			if (tcp->LastError > 0) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					IntToStr(tcp->LastError) + " " + tcp->LastErrorDesc);
-			}
-			else {
-				if (cmd.Length() > 0) {
-					WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Сервер: ") + cmd);
-				}
-				else {
-				}
-			}
-			errorIndex = "0x033";
-			if (errorConnect == false) {
-				if (errorSend == true) {
-					tSucc = 0;
-					tErr = countRecipient;
-					// Фильтр
-					for (int a = 0; a < countRecipient; a++) {
-						if (recipient[a].Length() > 0) {
-							bool findTestUser = false;
-							if (td->sendTestUser == true) {
-								temp = recipient[a];
-								find = temp.Pos(";");
-								for (int g = 0; g < td->countTestUser; g++) {
-									if (temp.Compare(td->testUsers[g]) == 0) {
-										findTestUser = true;
-										break;
-									};
-								};
-							};
-							if (findTestUser == false) {
-								WaitForSingleObject(hMutex[td->IndexCompany]
-									[12], INFINITE);
-								SendError(cmd, td->FilterText, td->CountFiltes,
-									td->CountInFilter, td->FiltersName,
-									td->FilterOptions, DecodingHeader, smtpHost,
-									ProxyHost, ProxyPort, recipient[a],
-									td->Path, td->IndexCompany,
-									countRecipient, AuthLogin, AuthPass,
-									AuthEmail);
-								ReleaseMutex(hMutex[td->IndexCompany][12]);
-							};
-						}
-					}
-					SaveLogs(td->NumberOfThread, td->ThreadsCount,
-						td->nameCompany, MyTimeString(Now().CurrentTime()) +
-						";" + DecodingFromAddress + ";" + recipientLogin[0] +
-						"@" + recipientDomain[0] + ";" + LogProxy + ";" + cmd,
-						td->IndexCompany);
-				}
-				else {
-					tSucc = countRecipient - tErr;
-					SaveLogs(td->NumberOfThread, td->ThreadsCount,
-						td->nameCompany, MyTimeString(Now().CurrentTime()) +
-						";" + DecodingFromAddress + ";" + recipientLogin[0] +
-						"@" + recipientDomain[0] + ";" + LogProxy +
-						tr(";успешно отправлено"), td->IndexCompany);
-				}
-			}
-			else {
+			continue;
+		}
+		int tSucc = 0, tErr = 0;
+		for (int k = 0; k < n; k++) {
+			if (fail[k].IsEmpty()) {
+				tSucc++;
 				continue;
 			}
-			errorIndex = "0x034";
-		}
-		catch (System::Sysutils::Exception * ex) {
-			if (CheckStart(td->IndexCompany) == false)
-				break; // проверка на стоп
-			WriteLog(td->IndexCompany, td->nameCompany, ex->Message);
+			tErr++;
+			// One line in the logs (multi-line 550-... replies); the filters
+			// below still get the whole reply.
+			String oneLine = String(sendlogic::OneLine(fail[k].c_str()).c_str());
+			WriteLog(company, td->nameCompany, address[k] + ": " + oneLine);
+			if (IsTestUser(td, recipient[k]))
+				continue;
+			WaitForSingleObject(hMutex[company][12], INFINITE);
+			SendError(fail[k], td->FilterText, td->CountFiltes, td->CountInFilter,
+				td->FiltersName, td->FilterOptions, DecodingHeader, target.host,
+				ProxyHost, ProxyPort, recipient[k], td->Path, company, n,
+				AuthLogin, AuthPass, AuthEmail);
+			ReleaseMutex(hMutex[company][12]);
 			SaveLogs(td->NumberOfThread, td->ThreadsCount, td->nameCompany,
-				MyTimeString(Now().CurrentTime()) + ";" + DecodingFromAddress +
-				";" + recipientLogin[0] + "@" + recipientDomain[0] + ";" +
-				LogProxy + ";" + ex->Message, td->IndexCompany);
-			continue;
+				NowText() + ";" + DecodingFromAddress + ";" + address[k] + ";" +
+				LogProxy + ";" + oneLine, company);
 		}
-		catch (...) {
-			if (CheckStart(td->IndexCompany) == false)
-				break; // проверка на стоп
-			WriteLog(td->IndexCompany, td->nameCompany,
-				tr("Необрабатываемое исключение ") + errorIndex);
+		if (tErr == 0)
 			SaveLogs(td->NumberOfThread, td->ThreadsCount, td->nameCompany,
-				MyTimeString(Now().CurrentTime()) + ";" + DecodingFromAddress +
-				";" + recipientLogin[0] + "@" + recipientDomain[0] + ";" +
-				LogProxy + tr(";необрабатываемое исключение ") + errorIndex,
-				td->IndexCompany);
-			continue;
-		}
+				NowText() + ";" + DecodingFromAddress + ";" + address[0] + ";" +
+				LogProxy + tr(";успешно отправлено"), company);
+		// Сохранение отправленных: after the letter, so a stopped one goes again.
+		WaitForSingleObject(hMutex[company][11], INFINITE);
+		for (int k = 0; k < n; k++)
+			if (!IsTestUser(td, recipient[k]))
+				Form1->SaveSendedList[company]->Append(recipient[k]);
+		ReleaseMutex(hMutex[company][11]);
+		long long processed = 0;
+		WaitForSingleObject(hMutex[company][1], INFINITE);
 		try {
-			timeOut = Now().CurrentTime() - timeOut;
-			unsigned short hh, mm, ss, ms;
-			ms = 0;
-			DecodeTime(timeOut, hh, mm, ss, ms);
-			ms += ss * 1000 + mm * 60000 + hh * 3600000;
-			WaitForSingleObject(hMutex[td->IndexCompany][1], INFINITE);
-			try {
-				Form1->StatCompany[td->IndexCompany].statSendSuccess += tSucc;
-				Form1->StatCompany[td->IndexCompany].statSendError += tErr;
-
-				if (td->sleep == true) {
-					if (td->sleepMessage * iterationSleep <=
-						Form1->StatCompany[td->IndexCompany].statSendSuccess +
-						Form1->StatCompany[td->IndexCompany].statSendError) {
-						iterationSleep++;
-						td->sleeped = true;
-					}
-					else {
-						td->sleeped = false;
-					}
-				}
-				Form1->StatCompany[td->IndexCompany].TimeOut += ms;
-				Form1->StatCompany[td->IndexCompany].statSelect -=
-					countRecipient;
-			}
-			catch (System::Sysutils::Exception * ex) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики ") + ex->Message);
-			}
-			catch (...) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики"));
-			}
-			ReleaseMutex(hMutex[td->IndexCompany][1]);
-			WaitForSingleObject(hMutex[td->IndexCompany][13], INFINITE);
-			try {
-				Form1->IncrementAllTime[td->IndexCompany] += tSucc;
-			}
-			catch (System::Sysutils::Exception * ex) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики ") + ex->Message);
-			}
-			catch (...) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики"));
-			}
-			ReleaseMutex(hMutex[td->IndexCompany][13]);
-			// Статистика даты
-			WaitForSingleObject(hMutex[td->IndexCompany][8], INFINITE);
-			try {
-				Form1->MyLittleDateStat[td->IndexCompany].DateSucc =
-					Form1->MyLittleDateStat[td->IndexCompany].DateSucc + tSucc;
-				Form1->MyLittleDateStat[td->IndexCompany].DateErr =
-					Form1->MyLittleDateStat[td->IndexCompany].DateErr + tErr;
-			}
-			catch (System::Sysutils::Exception * ex) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики ") + ex->Message);
-			}
-			catch (...) {
-				WriteLog(td->IndexCompany, td->nameCompany,
-					tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-					tr(" ошибка статистики"));
-			}
-			ReleaseMutex(hMutex[td->IndexCompany][8]);
-		}
-		catch (System::Sysutils::Exception * ex) {
-			WriteLog(td->IndexCompany, td->nameCompany,
-				tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-				tr(" ошибка статистики ") + ex->Message);
+			Form1->StatCompany[company].statSendSuccess += tSucc;
+			Form1->StatCompany[company].statSendError += tErr;
+			Form1->StatCompany[company].TimeOut += (int)(GetTickCount() - started);
+			Form1->StatCompany[company].statSelect -= n;
+			processed = Form1->StatCompany[company].statSendSuccess +
+				Form1->StatCompany[company].statSendError;
 		}
 		catch (...) {
-			WriteLog(td->IndexCompany, td->nameCompany,
-				tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-				tr(" ошибка статистики"));
+			//
 		}
-	};
+		ReleaseMutex(hMutex[company][1]);
+		WaitForSingleObject(hMutex[company][13], INFINITE);
+		Form1->IncrementAllTime[company] += tSucc;
+		ReleaseMutex(hMutex[company][13]);
+		WaitForSingleObject(hMutex[company][8], INFINITE);
+		Form1->MyLittleDateStat[company].DateSucc =
+			Form1->MyLittleDateStat[company].DateSucc + tSucc;
+		Form1->MyLittleDateStat[company].DateErr =
+			Form1->MyLittleDateStat[company].DateErr + tErr;
+		ReleaseMutex(hMutex[company][8]);
+		int minutes = g_pauseGate[company].OnProcessed(processed,
+			GetTickCount64());
+		if (minutes > 0 && (!carry.empty() || BaseHasMore(company)))
+			WriteLog(company, td->nameCompany, tr("Пауза ") + IntToStr(minutes) +
+				tr(" мин после ") + IntToStr((int)processed) + tr(" писем"));
+	}
 	try {
-		WaitForSingleObject(hMutex[td->IndexCompany][1], INFINITE);
-		Form1->StatCompany[td->IndexCompany].statThreadsCount--;
-		Form1->StatCompany[td->IndexCompany].statEndTime = Now();
-		if (Form1->StatCompany[td->IndexCompany].statThreadsCount == 0) {
-			Form1->StatCompany[td->IndexCompany].StartCompany = false;
-			// удалить
-
+		WaitForSingleObject(hMutex[company][1], INFINITE);
+		Form1->StatCompany[company].statThreadsCount--;
+		Form1->StatCompany[company].statEndTime = Now();
+		if (Form1->StatCompany[company].statThreadsCount == 0) {
+			Form1->StatCompany[company].StartCompany = false;
 			if (td->sound == true) {
 				try {
 					PlaySound(AnsiString(ExtractFileDir(ParamStr(0)) +
@@ -3458,16 +3160,8 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 				}
 			}
 		}
-		ReleaseMutex(hMutex[td->IndexCompany][1]);
+		ReleaseMutex(hMutex[company][1]);
 		delete td;
-	}
-	catch (...) {
-		WriteLog(td->IndexCompany, td->nameCompany,
-			tr("Поток номер ") + IntToStr(td->NumberOfThread) +
-			tr(" ошибка конечной статистики"));
-	}
-	try {
-		delete tempList;
 	}
 	catch (...) {
 		//
@@ -3480,10 +3174,6 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 	}
 	ExitThread(0u);
 	return 0;
-	// И я устал...
-	// Окончен бой...
-	// Беру портвейн...
-	// Иду домой...
 }
 
 int CountReconectThread(int full, int select, int number, int count) {
@@ -3516,6 +3206,7 @@ String GetProxy(String url) {
 	String ret;
 	TStringList *temp = new TStringList;
 	THTTPSend *http = new THTTPSend;
+	http->Sock->ConnectionTimeout = 30000; // connect and TLS (3.7)
 	if (http->HTTPMethod("GET", url) == true) {
 		http->Document->Position = 0;
 		temp->LoadFromStream(http->Document);
@@ -3571,11 +3262,12 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 		td->sound = Form1->ini->ReadBool("CheckBox", "4", false);
 		td->socksResolver = Form1->CheckBox10->Checked;
 		td->sleep = Form1->CheckBox9->Checked;
-		if (td->sleep == true) {
-			td->sleeped = false;
-			td->sleepTime = StrToInt(Form1->Edit7->Text);
-			td->sleepMessage = StrToInt(Form1->Edit6->Text);
-		}
+		td->sleeped = false;
+		td->sleepTime = StrToIntDef(Form1->Edit7->Text.Trim(), 0);
+		td->sleepMessage = StrToIntDef(Form1->Edit6->Text.Trim(), 0);
+		// One pause gate per campaign; "Test" during a run must not reset it.
+		if (h == 0 && Form1->Test == false && Form1->Preview == false)
+			g_pauseGate[i].Configure(td->sleep, td->sleepMessage, td->sleepTime);
 		td->UseDKIM = Form1->CheckBox21->Checked;
 		td->heloEhloIndex = Form1->ComboBox5->ItemIndex;
 		for (int v = 0; v < 100; v++) {
@@ -3640,6 +3332,29 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 				"Profile", ""), td->tlsProfileName, tlsError);
 			if (h == 0 && !tlsError.IsEmpty())
 				WriteLog(i, td->nameCompany, tr("Профиль TLS: ") + tlsError);
+		}
+		{
+			// SMTP dialog of the campaign. A broken file is stopped by Check()
+			// before the start; here the preset is only a safety net.
+			String presetId;
+			String text = smtpdialogstore::LoadText(td->nameCompany, Form1->Ini,
+				presetId);
+			std::vector<smtpdialog::Step> steps;
+			smtpdialog::Problem problem;
+			UTF8String utf8 = UTF8String(text);
+			if (!smtpdialog::Load(std::string(utf8.c_str(), utf8.Length()), steps,
+				problem)) {
+				std::string json;
+				if (!smtpdialog::PresetJson(AnsiString(presetId).c_str(), json))
+					smtpdialog::PresetJson("classic", json);
+				smtpdialog::Load(json, steps, problem);
+				if (h == 0)
+					WriteLog(i, td->nameCompany,
+						tr("SMTP-диалог с ошибкой, отправка по пресету"));
+			}
+			td->dialog = std::make_shared<const std::vector<smtpdialog::Step> >
+				(steps);
+			td->dialogName = SmtpDialogTitle(presetId, text);
 		}
 		td->MessageOfAllTime = Form1->Ini->ReadInteger("Message", "AllTime", 0);
 		temp->Clear();
@@ -4724,6 +4439,7 @@ int TForm1::LoadVCL(int i) {
 		}
 		ReleaseMutex(hMutex[200][0]);
 	}
+	UpdateCampaignDkimInfo(); // the sender list may have changed (3.7)
 	return 0;
 }
 
@@ -4890,6 +4606,14 @@ int TForm1::CreateNewEmptyCompany(String path) // Создаем пустой п
 	temp->SaveToFile(path + "Filters\\Try again later.txt");
 	temp->Clear();
 	delete temp;
+	// 3.7: a new campaign talks like Postfix (the default TLS profile too).
+	TIniFile *options = new TIniFile(path + "Options\\Options.ini");
+	try {
+		options->WriteString("SmtpDialog", "Preset", "postfix");
+	}
+	__finally {
+		delete options;
+	}
 	return 0;
 }
 
@@ -5127,6 +4851,13 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	theme::PrepareGrid(StringGrid3);
 	theme::PrepareGrid(StringGrid4);
 	theme::PrepareGrid(DateBaseTable);
+	// 3.7: the campaign SMTP dialog tab gets the HELO name; the EHLO/HELO
+	// choice is now a step of the dialog.
+	smtpDialogPage = new TSmtpDialogPage(this, PageControl1, Label7, Edit5);
+	ComboBox5->Visible = false;
+	CheckBox10->Top = 119; // the row the HELO name had
+	GroupBox20->Height = GroupBox20->Height - 30;
+	GroupBoxDkim->Top = GroupBoxDkim->Top - 30;
 	ApplyTheme();
 }
 // ---------------------------------------------------------------------------
@@ -5210,6 +4941,8 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 	if (!TreeView1->Selected) return;
 	for (int i = 0; i < countCompanies; i++) {
 		if (companies[i].Compare(TreeView1->Selected->Text) == 0) {
+			if (smtpDialogPage)
+				smtpDialogPage->BeforeSwitch();
 			nowIndexCompany = i;
 			WaitForSingleObject(hMutex[200][47], INFINITE);
 			IndexCompanyLogs = nowIndexCompany;
@@ -5228,6 +4961,8 @@ void __fastcall TForm1::TreeView1Click(TObject *Sender) {
 			LoadVCL(i);
 			UpdateCampaignDkimInfo();
 			FillTlsProfiles();
+			if (smtpDialogPage)
+				smtpDialogPage->Load();
 			// Memo1->Clear();
 			// ReleaseMutex(hMutex[0]);
 			break;
@@ -5491,11 +5226,15 @@ void __fastcall TForm1::SpeedButton31Click(TObject *Sender) {
 void __fastcall TForm1::FormClose(TObject *Sender, TCloseAction &Action) {
 	SynEdit1Exit(Form1);
 	SynEdit2Exit(Form1);
+	if (smtpDialogPage)
+		smtpDialogPage->BeforeSwitch();
 }
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 	if (nowIndexCompany >= 0) {
+		if (!CheckOrWarn(sendlogic::KindTest))
+			return;
 		bool good = false;
 		for (int t = 0; t < CheckListBox2->Items->Count; t++) {
 			if (CheckListBox2->Checked[t] == true) {
@@ -5516,7 +5255,7 @@ void __fastcall TForm1::SpeedButton12Click(TObject *Sender) {
 			Test = true;
 			int countThread;
 			String error = "";
-			error = Check();
+			error = "";
 			int countBase = 0;
 			int countFilters = 0;
 			int countInFilter[50];
@@ -5718,6 +5457,9 @@ String Base64Replace(String text) {
 }
 
 void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
+	// 3.7: check first, before the sent list and the log are cleared.
+	if (nowIndexCompany < 0 || !CheckOrWarn(sendlogic::KindStart))
+		return;
 	int tempFind;
 	DataFromServer Data;
 	Data.Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
@@ -5895,7 +5637,7 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 					Test = false;
 					int countThread;
 					String error = "";
-					error = Check();
+					error = "";
 					int countBase = 0;
 					int countFilters = 0;
 					int countInFilter[50];
@@ -6087,6 +5829,8 @@ void __fastcall TForm1::SpeedButton9Click(TObject *Sender) {
 
 void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
 	if (nowIndexCompany >= 0) {
+		if (!CheckOrWarn(sendlogic::KindPreview))
+			return;
 		bool good = false;
 		for (int t = 0; t < CheckListBox2->Items->Count; t++) {
 			if (CheckListBox2->Checked[t] == true) {
@@ -6106,7 +5850,7 @@ void __fastcall TForm1::SpeedButton8Click(TObject *Sender) {
 			Preview = true;
 			int countThread;
 			String error = "";
-			error = Check();
+			error = "";
 			int countBase = 0;
 			int countFilters = 0;
 			int countInFilter[50];
@@ -6251,6 +5995,9 @@ void __fastcall TForm1::SpeedButton11Click(TObject *Sender) {
 // ---------------------------------------------------------------------------
 
 void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
+	// 3.7: check first, before the sent list and the log are cleared.
+	if (nowIndexCompany < 0 || !CheckOrWarn(sendlogic::KindStart))
+		return;
 	int tempFind;
 	DataFromServer Data;
 	Data.Path = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
@@ -6369,7 +6116,7 @@ void __fastcall TForm1::SpeedButton10Click(TObject *Sender) {
 				Test = false;
 				int countThread;
 				String error = "";
-				error = Check();
+				error = "";
 				int countBase = 0;
 				int countFilters = 0;
 				int countInFilter[50];
@@ -7712,9 +7459,10 @@ void __fastcall TForm1::ComboBox22Change(TObject *Sender) {
 
 void __fastcall TForm1::Edit64Change(TObject *Sender) {
 	if (nowIndexCompany >= 0) {
-		Ini->WriteInteger("sleep", "InThread", StrToInt(Edit64->Text));
+		int minutes = StrToIntDef(Edit64->Text.Trim(), 0);
+		Ini->WriteInteger("sleep", "InThread", minutes);
 		WaitForSingleObject(hMutex[nowIndexCompany][25], INFINITE);
-		Form1->sleepInThread[nowIndexCompany] = StrToInt(Edit64->Text);
+		Form1->sleepInThreadTime[nowIndexCompany] = minutes;
 		ReleaseMutex(hMutex[nowIndexCompany][25]);
 	};
 }
@@ -8114,6 +7862,8 @@ void TForm1::ApplyTheme() {
 		SynEdit1->OnChange = change1;
 		SynEdit2->OnChange = change2;
 	}
+	if (smtpDialogPage)
+		smtpDialogPage->ApplyTheme();
 	theme::RestyleAllRichEdits();
 	ShowChangeLog();
 	theme::FillTreeIcons(ImageList1);
@@ -8256,6 +8006,8 @@ void TForm1::FillCampaignSummaryNames() {
 
 void TForm1::ApplyLanguage() {
 	SetStatsLabels();
+	if (smtpDialogPage)
+		smtpDialogPage->RefreshTexts();
 	FillTlsProfiles();
 	if (StringGrid3->Visible)
 		FillCampaignSummaryNames();

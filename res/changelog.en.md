@@ -1,5 +1,21 @@
 # What's new in RDM
 
+## 3.7.0 — 2026-11-30
+- Campaign SMTP dialog: a new "SMTP dialog" tab in the campaign settings. The commands RDM sends to a server are a JSON list of steps; there are Postfix and Exim presets (checked against a real Postfix 3.10 and Exim 4.98: command batches, MAIL parameters, AUTH, waiting for the QUIT reply) and "RDM (as before)". The text is checked before it is saved; an error shows the step and the line.
+- New campaigns talk like Postfix; existing ones keep their old commands ("RDM (as before)"). The HELO name moved to the "SMTP dialog" tab; the EHLO/HELO choice is now a step of the dialog.
+- Commands go in a batch only if the server announced PIPELINING; SIZE, BODY=8BITMIME and SMTPUTF8 only if the server announced them. Multi-line server replies are read whole.
+- The password no longer shows in the "Test" log (*** instead). An "encryption only" TLS profile is kept with any dialog.
+- "Pause after N letters" now stops the whole campaign: all threads wait, the log shows when the pause starts and ends. Before, threads slept one by one and sending went on. The filter "freeze" no longer starts when the field is edited.
+- The campaign timeout now also limits connecting: a dead server or proxy no longer holds a thread for ~21 seconds. The label says "Timeout, ms".
+- A dead server no longer holds a thread forever: 5 connection attempts per letter, then an error with the reason.
+- The last addresses of a base are no longer lost when fewer are left than recipients per letter.
+- A refusal for one recipient (multi-line too) no longer fails the whole letter: the others get it.
+- Sending straight to MX: one letter takes addresses of one domain only; the MX is chosen by preference; a domain without MX gets mail at its own address; "null MX" and unknown domains give a clear error without connecting. Fixed a crash in the MX lookup.
+- "Start", "Continue", "Test" and "Preview" check the settings first: timeout, threads, recipients, pause, chosen sender name, address, subject and encoding, accounts, MX, HELO name, the SMTP dialog. Before, an empty subject list crashed "Test".
+- An empty HELO name is replaced with the sender domain. Threads get different random numbers.
+- "Edit list" for MX no longer creates a stray folder; the DKIM line updates after the senders are edited.
+- A TLS profile with TLS 1.0/1.1 and the automatic security level now connects over TLS 1.0. The warning before deleting a profile names its campaigns. Changing the language no longer waits for "Check". At most 200 client certificates are kept. Telegram and HTTPS downloads keep their own timeout.
+
 ## 3.6.0 — 2026-11-30
 - STARTTLS encryption: mail goes encrypted both through SMTP accounts and directly to MX. When a server cannot encrypt the connection, the message is sent without encryption (like a real Postfix) and the reason goes to the log.
 - TLS profiles: Settings, the "TLS" tab. The presets repeat a real Postfix from Debian 13, Ubuntu 24.04 and Debian 12, with the same JA3 and JA4 fingerprints. There are also "Compatible" (old servers) and "Strict" (encryption only, certificate checked).

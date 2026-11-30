@@ -23,6 +23,11 @@ compiler. All of them are marked with `RDM patch` or described below.
   WinSock `E*` error constants and `HOST_NOT_FOUND` / `TRY_AGAIN` / `NO_RECOVERY` /
   `NO_DATA` / `NO_ADDRESS`. Without them they collide with the C runtime `errno`
   macros of the same names.
+* `synapse/blcksock.pas` (RDM patch): `TBlockSocket.ConnectionTimeout` (ms). When it is
+  set, `Connect` puts the socket in non-blocking mode, waits with `select` for
+  writability or an error, reads `SO_ERROR` and returns the socket to its old mode.
+  Without it a host that does not answer costs the Windows default (~21 s)
+  whatever the campaign timeout is. Name resolution is not covered.
 
 ### SynEdit
 

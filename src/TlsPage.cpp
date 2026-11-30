@@ -6,6 +6,8 @@
 #include <vcl.h>
 #pragma hdrstop
 
+#include <atomic>
+
 #include "TlsPage.h"
 #include "TlsStore.h"
 #include "TlsCore.h"
@@ -49,11 +51,39 @@ const char *kKeyTypes[] = {"ecdsa-p256", "ecdsa-p384", "rsa-2048", "rsa-4096"};
 } // namespace
 
 // ---- connection check in the background -------------------------------------
+// The page a check reports to; cleared when the page leaves the check behind
+// (language change), so a late result is dropped. Read by the worker, written
+// in the main thread.
+struct TlsCheckLink {
+	std::atomic<TTlsPage*> page;
+	TlsCheckLink() : page(NULL) {
+	}
+};
+
+namespace {
+// Checks left to finish on their own; deleted once finished (main thread).
+std::vector<TThread*> g_detachedChecks;
+
+void ReapChecks(bool wait) {
+	for (size_t i = 0; i < g_detachedChecks.size();) {
+		TThread *t = g_detachedChecks[i];
+		if (wait || t->Finished) {
+			t->WaitFor();
+			delete t;
+			g_detachedChecks.erase(g_detachedChecks.begin() + i);
+		}
+		else
+			i++;
+	}
+}
+} // namespace
+
 class TTlsCheckThread : public TThread {
 public:
-	__fastcall TTlsCheckThread(TTlsPage *page, std::shared_ptr<tlscore::Context> ctx,
-		const String &host, const String &port, bool implicitTls)
-		: TThread(true), page_(page), ctx_(ctx), host_(host), port_(port),
+	__fastcall TTlsCheckThread(std::shared_ptr<TlsCheckLink> link,
+		std::shared_ptr<tlscore::Context> ctx, const String &host,
+		const String &port, bool implicitTls)
+		: TThread(true), link_(link), ctx_(ctx), host_(host), port_(port),
 		implicit_(implicitTls) {
 		FreeOnTerminate = false;
 	}
@@ -126,18 +156,20 @@ protected:
 		}
 		tcp->CloseSocket();
 		delete tcp;
-		if (!Terminated)
+		if (!Terminated && link_->page.load())
 			Synchronize(&Deliver);
 	}
 
 private:
-	TTlsPage *page_;
+	std::shared_ptr<TlsCheckLink> link_;
 	std::shared_ptr<tlscore::Context> ctx_;
 	String host_, port_, text_;
 	bool implicit_;
 
 	void __fastcall Deliver() {
-		page_->CheckDone(text_);
+		TTlsPage *page = link_->page.load();
+		if (page)
+			page->CheckDone(text_);
 	}
 };
 
@@ -145,6 +177,8 @@ private:
 __fastcall TTlsPage::TTlsPage(TComponent *owner, TWinControl *parent)
 	: TComponent(owner), parent_(parent), loading_(false), check_(NULL),
 	checkRunning_(false) {
+	link_ = std::make_shared<TlsCheckLink>();
+	link_->page = this;
 	Build();
 }
 
@@ -152,13 +186,23 @@ __fastcall TTlsPage::~TTlsPage() {
 	Shutdown();
 }
 
-void TTlsPage::Shutdown() {
+void TTlsPage::Shutdown(bool wait) {
 	if (check_) {
-		check_->Terminate();
-		check_->WaitFor();
-		delete check_;
+		if (wait) {
+			check_->Terminate();
+			check_->WaitFor();
+			delete check_;
+		}
+		else {
+			// Leave it: it ends by its own time limits, its result is dropped.
+			link_->page = NULL;
+			link_ = std::make_shared<TlsCheckLink>();
+			link_->page = this;
+			g_detachedChecks.push_back(check_);
+		}
 		check_ = NULL;
 	}
+	ReapChecks(wait);
 	checkRunning_ = false;
 }
 
@@ -532,7 +576,7 @@ void TTlsPage::Build() {
 
 void TTlsPage::RefreshTexts() {
 	int page = Sub ? Sub->ActivePageIndex : 0;
-	Shutdown();
+	Shutdown(false); // a language change does not wait for a running check
 	Build();
 	Load();
 	if (page >= 0 && page < Sub->PageCount)
@@ -970,6 +1014,21 @@ void __fastcall TTlsPage::RenameClick(TObject *Sender) {
 	Form1->FillTlsProfiles();
 }
 
+String TlsDeleteWarning(const String &name, const std::vector<String> &users) {
+	String text = tr("Удалить профиль") + " «" + name + "»?";
+	if (!users.empty()) {
+		// The campaigns by name (up to ten), not only how many there are.
+		text += "\r\n" + tr("Кампании с этим профилем:");
+		for (size_t k = 0; k < users.size() && k < 10; k++)
+			text += "\r\n    " + users[k];
+		if (users.size() > 10)
+			text += "\r\n    " + StringReplace(tr("и ещё %d"), "%d",
+				IntToStr((int)users.size() - 10), TReplaceFlags());
+		text += "\r\n" + tr("Они перейдут на профиль по умолчанию.");
+	}
+	return text;
+}
+
 void __fastcall TTlsPage::DeleteClick(TObject *Sender) {
 	if (profiles_.size() <= 1) {
 		status_->Font->Color = theme::Colors().bad;
@@ -977,12 +1036,8 @@ void __fastcall TTlsPage::DeleteClick(TObject *Sender) {
 		return;
 	}
 	String id = tlsstore::FromU8(current_.id);
-	int users = (int)tlsstore::CampaignsUsing(id).size();
-	String text = tr("Удалить профиль") + " «" +
-		tlsstore::FromU8(current_.name) + "»?";
-	if (users > 0)
-		text += "\r\n" + tr("Кампаний с ним: ") + IntToStr(users) + ". " +
-			tr("Они перейдут на профиль по умолчанию.");
+	String text = TlsDeleteWarning(tlsstore::FromU8(current_.name),
+		tlsstore::CampaignsUsing(id));
 	if (MessageDlg(text, mtConfirmation, TMsgDlgButtons() << mbYes << mbNo, 0) !=
 		mrYes)
 		return;
@@ -1040,9 +1095,16 @@ void __fastcall TTlsPage::CheckClick(TObject *Sender) {
 	checkOut_->Text = tr("Проверяем...");
 	CheckBtn->Enabled = false;
 	checkRunning_ = true;
-	check_ = new TTlsCheckThread(this, ctx, checkHost_->Text.Trim(),
+	check_ = new TTlsCheckThread(link_, ctx, checkHost_->Text.Trim(),
 		checkPort_->Text.Trim(), checkMode_->ItemIndex == 1);
 	check_->Start();
+}
+
+void TTlsPage::SetCheckTarget(const String &host, const String &port,
+	bool implicitTls) {
+	checkHost_->Text = host;
+	checkPort_->Text = port;
+	checkMode_->ItemIndex = implicitTls ? 1 : 0;
 }
 
 void TTlsPage::CheckDone(const String &text) {

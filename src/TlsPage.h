@@ -15,6 +15,7 @@
 #include <Vcl.ExtCtrls.hpp>
 #include <Vcl.ComCtrls.hpp>
 #include <Vcl.CheckLst.hpp>
+#include <memory>
 #include <vector>
 #include "TlsProfile.h"
 
@@ -26,8 +27,12 @@ public:
 	__fastcall ~TTlsPage();
 	void Load();            // profiles from disk, keeps the selection
 	void RefreshTexts();    // language changed: rebuild the controls
-	void Shutdown();        // stop the check before the form goes away
+	// wait: stop and wait for a running check (program exit); otherwise the
+	// check is left to finish on its own and its result is dropped.
+	void Shutdown(bool wait = true);
 	void CheckDone(const String &text);
+	// For /uishots: the server of "Check".
+	void SetCheckTarget(const String &host, const String &port, bool implicitTls);
 
 	// For /uishots.
 	TPageControl *Sub;
@@ -52,6 +57,7 @@ private:
 	String selectedId_;
 	tlsprofile::Profile current_;
 	TTlsCheckThread *check_;
+	std::shared_ptr<struct TlsCheckLink> link_; // the running check -> this page
 	bool checkRunning_;
 
 	TLabel *title_, *status_, *campaigns_;
@@ -98,5 +104,8 @@ private:
 	void __fastcall BrowseClick(TObject *Sender);
 	void __fastcall CheckClick(TObject *Sender);
 };
+
+// The question before a profile is deleted: its campaigns by name (up to 10).
+String TlsDeleteWarning(const String &name, const std::vector<String> &users);
 
 #endif

@@ -80,22 +80,28 @@ void __fastcall TForm6::SpeedButton2Click(TObject *Sender) {
 void __fastcall TForm6::SpeedButton1Click(TObject *Sender) {
 	temp->Text = RichEdit1->Text;
 	temp->SaveToFile(Path, TEncoding::Unicode);
-    String pp = Path;
-    pp.Delete(pp.Length()-3,4);
-    if(DirectoryExists(pp) == false) {
-        CreateDir(pp);
-    }
-    String t = "";
-    for(int i=0;i<CheckListBox1->Items->Count;i++) {
-    	if(CheckListBox1->Checked[i]==false) {
-            t += "0";
-        } else {
-            t += "1";
-        }
-    }
-    temp->Text = t;
-    temp->SaveToFile(pp + "\\Options.txt");
-	Form1->LoadVCL(indexCompany);
+	// Filter options only for a filter (Tag 1); the MX list (Tag 0) used to
+	// leave a stray Options\Mxs\Options.txt folder.
+	if (Form6->Tag == 1) {
+		String pp = Path;
+		pp.Delete(pp.Length()-3,4);
+		if(DirectoryExists(pp) == false) {
+			CreateDir(pp);
+		}
+		String t = "";
+		for(int i=0;i<CheckListBox1->Items->Count;i++) {
+			if(CheckListBox1->Checked[i]==false) {
+				t += "0";
+			} else {
+				t += "1";
+			}
+		}
+		temp->Text = t;
+		temp->SaveToFile(pp + "\\Options.txt");
+	}
+	// The window is not modal: reload the form only if this campaign is shown.
+	if (indexCompany == Form1->nowIndexCompany)
+		Form1->LoadVCL(indexCompany);
 	Form6->Close();
 }
 

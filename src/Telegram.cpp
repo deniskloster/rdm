@@ -207,6 +207,7 @@ bool Send(const Config &cfg, const String &html, String &error) {
 	THTTPSend *http = new THTTPSend;
 	try {
 		http->Timeout = 20000;
+		http->Sock->ConnectionTimeout = http->Timeout; // connect and TLS too
 		if (useProxy) {
 			if (proxy.scheme == "http") {
 				http->ProxyHost = proxy.host;

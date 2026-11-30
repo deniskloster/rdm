@@ -12,8 +12,11 @@
 #include <windows.h>
 #include <wincrypt.h>
 #else
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #endif
@@ -21,6 +24,7 @@
 #include "TlsCore.h"
 
 #include <cstdarg>
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -359,6 +363,65 @@ bool WriteFileBytes(const std::string &path, const std::string &data) {
 		return false;
 	bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
 	return fclose(f) == 0 && ok;
+}
+
+const size_t kMaxCertFiles = 200;
+
+// Keeps at most `keep` .pem files in the folder (one self-signed client
+// certificate per HELO name): the oldest go first, `fresh` always stays.
+void PruneCertDir(const std::string &dir, const std::string &fresh, size_t keep) {
+	std::vector<std::pair<unsigned long long, std::string> > files;
+#ifdef _WIN32
+	WIN32_FIND_DATAW fd;
+	HANDLE h = FindFirstFileW(Wide(dir + "\\*.pem").c_str(), &fd);
+	if (h == INVALID_HANDLE_VALUE)
+		return;
+	do {
+		unsigned long long t = ((unsigned long long)fd.ftLastWriteTime.dwHighDateTime
+			<< 32) | fd.ftLastWriteTime.dwLowDateTime;
+		std::wstring name = fd.cFileName;
+		int n = WideCharToMultiByte(CP_UTF8, 0, name.c_str(), (int)name.size(),
+			NULL, 0, NULL, NULL);
+		std::string u(n, '\0');
+		WideCharToMultiByte(CP_UTF8, 0, name.c_str(), (int)name.size(), &u[0], n,
+			NULL, NULL);
+		files.push_back(std::make_pair(t, dir + "\\" + u));
+	}
+	while (FindNextFileW(h, &fd));
+	FindClose(h);
+#else
+	DIR *d = opendir(dir.c_str());
+	if (!d)
+		return;
+	for (struct dirent *e; (e = readdir(d)) != NULL;) {
+		std::string name = e->d_name;
+		if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".pem") != 0)
+			continue;
+		std::string path = dir + "/" + name;
+		struct stat st;
+		if (stat(path.c_str(), &st) == 0)
+			files.push_back(std::make_pair((unsigned long long)st.st_mtime, path));
+	}
+	closedir(d);
+#endif
+	if (files.size() <= keep)
+		return;
+	std::stable_sort(files.begin(), files.end(),
+		[](const std::pair<unsigned long long, std::string> &a,
+		const std::pair<unsigned long long, std::string> &b) {
+			return a.first < b.first;
+		});
+	size_t extra = files.size() - keep;
+	for (size_t i = 0; i < files.size() && extra > 0; i++) {
+		if (files[i].second == fresh)
+			continue;
+#ifdef _WIN32
+		DeleteFileW(Wide(files[i].second).c_str());
+#else
+		unlink(files[i].second.c_str());
+#endif
+		extra--;
+	}
 }
 
 bool LoadPem(const std::string &pem, void **x509, void **pkey) {
@@ -1002,7 +1065,8 @@ bool Context::ClientCert(const std::string &name, void **x509, void **pkey,
 			api.PEM_write_bio_PrivateKey(bio, k, NULL, NULL, 0, NULL, NULL);
 			std::string text = BioText(bio);
 			api.BIO_free(bio);
-			WriteFileBytes(path, text);
+			if (WriteFileBytes(path, text))
+				PruneCertDir(certDir_, path, kMaxCertFiles);
 		}
 	}
 	std::lock_guard<std::mutex> guard(lock_);

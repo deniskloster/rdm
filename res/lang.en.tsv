@@ -600,3 +600,99 @@ TLS недоступен	TLS is not available
 повторена	resumed
 новая	new
 сервер прислал данные до начала TLS	the server sent data before TLS started
+ (строка 	 (line 
+ мин после 	 min after 
+ мин: сработал фильтр	 min: a filter fired
+ писем	 letters
+, изменён	, changed
+auth — вход SMTP-аккаунта (method: login или plain); при отправке на MX пропускается.	auth — SMTP account login (method: login or plain); skipped when sending to the MX.
+data — текст письма и «.».	data — the message text and the final dot.
+expect — ждать ответ с кодом code.	expect — wait for a reply with this code.
+expect, а команды без ответа нет	expect, but no command is waiting for a reply
+HELO-имя пустое, используется 	HELO name is empty, using 
+HELO-имя: только латинские буквы, цифры и знаки	HELO name: Latin letters, digits and signs only
+method должен быть login или plain	method must be login or plain
+MX-сервер не найден: 	MX server not found: 
+RDM (как раньше)	RDM (as before)
+send — команда (raw). Строка с {{TO}} уходит на каждого получателя.	send — a command (raw). A line with {{TO}} goes once per recipient.
+SIZE, BODY=8BITMIME и SMTPUTF8 в MAIL уходят, только если сервер их объявил (BODY — только у 8-битного письма).	SIZE, BODY=8BITMIME and SMTPUTF8 in MAIL go only if the server announced them (BODY only for an 8-bit message).
+sleep — пауза ms.	sleep — a pause, ms.
+SMTP-диалог	SMTP dialog
+SMTP-диалог с ошибкой, отправка по пресету	The SMTP dialog has an error, sending by the preset
+SMTP-диалог: 	SMTP dialog: 
+starttls — шифрование по профилю TLS кампании, затем снова EHLO.	starttls — encryption by the campaign TLS profile, then EHLO again.
+в raw должна быть одна строка	raw must be one line
+В SMTP-диалоге ошибка, изменения не сохранены.	The SMTP dialog has an error, the changes are not saved.
+в диалоге нет шагов	the dialog has no steps
+диалог должен быть массивом [ ... ]	the dialog must be an array [ ... ]
+домен не найден: 	domain not found: 
+домен не принимает почту (null MX): 	the domain takes no mail (null MX): 
+Загрузить пресет	Load preset
+Заменить SMTP-диалог кампании пресетом «%s»?	Replace the campaign SMTP dialog with the preset “%s”?
+Заморозка 	Freeze 
+и ещё %d	and %d more
+Кампании с этим профилем:	Campaigns with this profile:
+код ответа должен быть от 100 до 599	the reply code must be 100 to 599
+лишний текст после массива	extra text after the array
+Макросы: {{HELO}} {{FROM}} {{TO}} {{SIZE}} {{SIZE_PLUS}} (размер + 1024).	Macros: {{HELO}} {{FROM}} {{TO}} {{SIZE}} {{SIZE_PLUS}} (size + 1024).
+Можно отметить не больше 9 писем	Up to 9 messages can be checked
+Не выбран MX-сервер и не включено автоопределение	No MX server chosen and auto-detect is off
+Не выбран адрес отправителя	No sender address chosen
+Не выбран тестовый получатель	No test recipient chosen
+Не выбрана кодировка	No encoding chosen
+Не выбрана тема письма	No subject chosen
+Не выбрано имя отправителя	No sender name chosen
+не удалось подключиться: 	could not connect: 
+неверное число	bad number
+неверная escape-последовательность	bad escape sequence
+неверный тип поля 	wrong type of the field 
+неизвестное действие 	unknown action 
+неизвестное поле 	unknown field 
+неизвестный макрос 	unknown macro 
+необрабатываемое исключение	unhandled exception
+нет expect для ответа на 	no expect for the reply to 
+нет поля 	missing field 
+нет шага data	no data step
+ожидается «,» или «]»	“,” or “]” expected
+ожидается «,» или «}»	“,” or “}” expected
+ожидается «:»	“:” expected
+ожидается значение	a value expected
+ожидается имя поля в кавычках	a field name in quotes expected
+Основан на: 	Based on: 
+Ответ на «.» ждётся по тайм-ауту кампании.	The reply to the final dot is awaited for the campaign timeout.
+Отменить изменения	Discard changes
+Отметьте от 1 до 9 заголовков	Check 1 to 9 headers
+ошибка JSON: 	JSON error: 
+Ошибок нет	No errors
+Пауза 	Pause 
+пауза должна быть от 1 до 600000 мс	a pause must be 1 to 600000 ms
+Пауза закончилась	Pause is over
+Пауза: укажите число писем и минуты (от 1)	Pause: set the number of letters and the minutes (1 or more)
+перед auth не проверен ответ на 	before auth, unchecked reply to 
+перед data не проверен ответ на 	before data, unchecked reply to 
+перед data нужна команда DATA и её проверка (354)	data needs a DATA command and its check (354) before it
+перед data нужна команда с {{TO}}	data needs a command with {{TO}} before it
+перед starttls не проверен ответ на 	before starttls, unchecked reply to 
+перед starttls нужен EHLO	starttls needs EHLO before it
+Подряд идущие send уходят одной пачкой, если сервер объявил PIPELINING.	Consecutive sends go in one batch if the server announced PIPELINING.
+Получателей: от 1 до 1000, первое число не больше второго	Recipients: 1 to 1000, the first number not above the second
+Потоков: от 1 до 1000	Threads: 1 to 1000
+Пресет:	Preset:
+приветствие сервера	the server greeting
+пустая команда	empty command
+Пусто — домен отправителя. Можно макросы.	Empty: the sender domain. Macros allowed.
+Свой SMTP-диалог	Custom SMTP dialog
+соединение не зашифровано, а профиль TLS требует шифрования	the connection is not encrypted but the TLS profile requires encryption
+Сохранить изменения SMTP-диалога кампании «%s»?	Save the changes of the SMTP dialog of campaign “%s”?
+Список аккаунтов пуст	The account list is empty
+Строка 	Line 
+строка не закрыта кавычкой	unterminated string
+Тайм-аут, мс	Timeout, ms
+Тайм-аут: число от 1000 до 600000 мс	Timeout: a number from 1000 to 600000 ms
+У каждого шага можно comment и enabled: false (шаг пропускается).	Every step can have comment and enabled: false (the step is skipped).
+управляющий символ в строке	control character in a string
+Через прокси идёт только адрес MX-сервера. Саму MX-запись ищет DNS этого компьютера.	Only the MX server address goes through the proxy. The MX record itself is looked up by this computer's DNS.
+Шаг 	Step 
+шаг data должен быть один	there must be one data step
+шаг должен быть объектом { ... }	a step must be an object { ... }
+Шаги — JSON-массив, по шагу в строке:	Steps: a JSON array, one step per line:

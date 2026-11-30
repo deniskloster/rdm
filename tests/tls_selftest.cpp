@@ -16,6 +16,8 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #else
+#include <dirent.h>
+#include <sys/stat.h>
 #include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -49,6 +51,37 @@ static void ExpectEq(const std::string &got, const std::string &want,
 	Expect(got == want, what);
 	if (got != want)
 		std::printf("     got  %s\n     want %s\n", got.c_str(), want.c_str());
+}
+
+static int CountPem(const std::string &dir) {
+	int n = 0;
+#ifdef _WIN32
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA((dir + "\\*.pem").c_str(), &fd);
+	if (h != INVALID_HANDLE_VALUE) {
+		do
+			n++;
+		while (FindNextFileA(h, &fd));
+		FindClose(h);
+	}
+#else
+	DIR *d = opendir(dir.c_str());
+	if (d) {
+		for (struct dirent *e; (e = readdir(d)) != NULL;) {
+			std::string name = e->d_name;
+			if (name.size() > 4 && name.compare(name.size() - 4, 4, ".pem") == 0)
+				n++;
+		}
+		closedir(d);
+	}
+#endif
+	return n;
+}
+
+static void ExpectInt(long long got, long long want, const std::string &what) {
+	Expect(got == want, what);
+	if (got != want)
+		std::printf("     got  %lld\n     want %lld\n", got, want);
 }
 
 static bool ReadFile(const std::string &path, std::vector<uint8_t> &out) {
@@ -258,6 +291,15 @@ static void TestProfiles() {
 	Profile c = d13;
 	Expect(CipherList12(c, false).find("@SECLEVEL=0") != std::string::npos,
 		"security level in the TLS 1.2 cipher list");
+	// "Automatic" security level: OpenSSL 3 refuses TLS 1.0/1.1 above level 0.
+	Profile old = d13;
+	old.securityLevel = -1;
+	old.minVersion = 0x0301;
+	Expect(CipherList12(old, false).find("@SECLEVEL=0") != std::string::npos,
+		"TLS 1.0 with the automatic level gets level 0");
+	old.minVersion = 0x0303;
+	Expect(CipherList12(old, false).find("@SECLEVEL") == std::string::npos,
+		"TLS 1.2 keeps the OpenSSL default level");
 	Expect(Split(CipherSuites13(c, false)) ==
 		Split("TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256"),
 		"TLS 1.3 suites");
@@ -694,6 +736,40 @@ static int LoadTest(const std::string &lib, const std::string &host, int port,
 	return bad.load() == 0 ? 0 : 1;
 }
 
+// One self-signed client certificate file per HELO name, but never more than
+// 200 in the folder: the oldest go first. Uses its own temporary folder.
+static void TestCertCap() {
+#ifdef _WIN32
+	char tmp[MAX_PATH];
+	GetTempPathA(MAX_PATH, tmp);
+	std::string dir = std::string(tmp) + "rdm-certcap";
+	CreateDirectoryA(dir.c_str(), NULL);
+#else
+	std::string dir = "/tmp/rdm-certcap-" + std::to_string((long)getpid());
+	mkdir(dir.c_str(), 0700);
+#endif
+	tlsprofile::Profile p;
+	tlsprofile::FromPreset("postfix-3.10-debian13", p);
+	p.clientCert = tlsprofile::ClientCertSelfSigned;
+	p.certKeyType = "ecdsa-p256";
+	std::string error;
+	std::shared_ptr<tlscore::Context> cc = tlscore::Context::Create(p, dir, error);
+	void *x = NULL, *k = NULL;
+	for (int i = 0; i < 205 && cc; i++)
+		cc->ClientCert("h" + std::to_string(i) + ".example.org", &x, &k, error);
+	ExpectInt(CountPem(dir), 200, "client certificate files capped at 200");
+	std::ifstream last((dir + "/h204.example.org.pem").c_str());
+	Expect((bool)last, "the newest certificate file kept");
+	last.close();
+	for (int i = 0; i < 205; i++)
+		std::remove((dir + "/h" + std::to_string(i) + ".example.org.pem").c_str());
+#ifdef _WIN32
+	RemoveDirectoryA(dir.c_str());
+#else
+	rmdir(dir.c_str());
+#endif
+}
+
 int main(int argc, char **argv) {
 #ifdef _WIN32
 	WSADATA wsa;
@@ -709,6 +785,8 @@ int main(int argc, char **argv) {
 	TestProfiles();
 	if (argc > 2)
 		TestCore(argv[2], vectors);
+	if (argc > 2 && tlscore::Loaded())
+		TestCertCap();
 	if (argc > 3 && tlscore::Loaded()) {
 		std::string certDir = argc > 4 ? argv[4] : ".";
 		TestLive(argv[3], certDir);
