@@ -1,5 +1,13 @@
 # What's new in RDM
 
+## 1.0.10 — 2026-12-05
+- Header presets: a new "Header presets" tab in the settings. A preset is a whole letter template (headers and body); it can be created, cloned, renamed, deleted and edited in an editor with macro highlight and menu; a preset can carry the boundary format it gives the campaign.
+- Ready The Bat! presets: "The Bat! - HTML" (text/html) and "The Bat! - HTML + text" (multipart/alternative: text and HTML). The order and form of the headers follow real letters of The Bat! Professional. "Restore built-ins" brings them back.
+- The campaign Headers tab has a "Preset ▾" button after "Macros": the chosen preset fills the selected header (it asks when there is text already; Ctrl+Z brings the old one back), and a The Bat! preset also sets the campaign boundary format to The Bat!.
+- New macros: MESSAGE_TEXT — the letter text without HTML for the text/plain part; TIMEZONE — the time zone for the Date header (+0300); QP_OPEN/QP_CLOSE — quoted-printable encoding; MIMEWORD_OPEN/MIMEWORD_CLOSE — RFC 2047 encoding of non-Latin text in a header (subject, sender name).
+- A letter now goes in the charset its Content-Type names (utf-8, windows-1251, koi8-r and others). Before, it always went in the Windows code page, and letters with utf-8 or koi8-r from the encoding list arrived garbled. When the charset has no room for a character of the letter, the log warns.
+- Fixed: the The Bat! boundary format now matches real letters (10 dashes and 14 upper-case hex characters); "Preview" put the word "DecodingEncoding" in place of the chosen encoding; "Preview" of a utf-8 letter shows the text correctly.
+
 ## 1.0.9 — 2026-12-01
 - Versions are now numbered 1.0.N: the old 3.1–3.8 became 1.0.1–1.0.8. The version shows in "What's new" and in the log when a mailing starts.
 - A right-click menu in the letter and header editors: every macro by group and the campaign's own macros go in where the caret is; paired ones wrap the selected text. The macro under the caret can be opened in the "Macros" window to edit it. The menu also has Undo, Cut, Copy, Paste, Delete and Select all.

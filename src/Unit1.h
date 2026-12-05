@@ -33,6 +33,7 @@
 class TSmtpDialogPage;
 class TMacroEdit;
 class TLogPage;
+class THeaderPresetButton;
 
 class TForm1 : public TForm
 {
@@ -465,6 +466,7 @@ public:		// User declarations
 	TSmtpDialogPage *smtpDialogPage; // campaign tab "SMTP dialog" (3.7)
 	TMacroEdit *macroEdit; // right-click menu and highlight of macros (1.0.9)
 	TLogPage *logPage; // the "Log" tab list with filters (1.0.9)
+	THeaderPresetButton *presetButton; // "Preset" on the Headers tab (1.0.10)
 	//TStringList *categories;
 	int countCategories;
 	String categories[500];

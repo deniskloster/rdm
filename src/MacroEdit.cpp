@@ -138,6 +138,12 @@ int TMacroEdit::TargetOf(Synedit::TSynEdit *ed) {
 }
 
 bool TMacroEdit::CanInsert(int target) {
+	if (target == 2) { // 1.0.10: the preset editor, open when a preset is shown
+		for (size_t i = 0; i < editors_.size(); i++)
+			if (targets_[i] == 2)
+				return !editors_[i]->ReadOnly;
+		return false;
+	}
 	if (!Form1 || Form1->nowIndexCompany < 0)
 		return false;
 	return target == 1 ? Form1->CheckListBox2->ItemIndex >= 0 :
@@ -242,7 +248,7 @@ void TMacroEdit::BuildFor(Synedit::TSynEdit *ed) {
 	if (at.Line >= 1 && at.Line <= ed->Lines->Count) {
 		std::wstring line = W(ed->Lines->Strings[at.Line - 1]);
 		int start = 0, end = 0;
-		if (macrocat::MacroAt(line, at.Char - 1, start, end)) {
+		if (target != 2 && macrocat::MacroAt(line, at.Char - 1, start, end)) {
 			editLine_ = at.Line;
 			editStart_ = start;
 			editEnd_ = end;
@@ -277,19 +283,23 @@ void TMacroEdit::BuildFor(Synedit::TSynEdit *ed) {
 				can && !(c[i].headerOnly && target == 0));
 		}
 	}
-	// the campaign's own macros
-	TMenuItem *own = Item(Menu->Items, tr("Мои макросы"), NULL);
-	const std::vector<std::wstring> &users = UserNames();
-	for (size_t i = 0; i < users.size(); i++) {
-		menuUsers_->Add(S(users[i]));
-		Item(own, Esc(S(users[i])) + "\t" +
-			Esc(S(macrocat::BuildUser(users[i], 1, 1))), UserClick, (int)i, can);
+	// the campaign's own macros (not in a preset: it is for every campaign)
+	if (target != 2) {
+		TMenuItem *own = Item(Menu->Items, tr("Мои макросы"), NULL);
+		const std::vector<std::wstring> &users = UserNames();
+		for (size_t i = 0; i < users.size(); i++) {
+			menuUsers_->Add(S(users[i]));
+			Item(own, Esc(S(users[i])) + "\t" +
+				Esc(S(macrocat::BuildUser(users[i], 1, 1))), UserClick, (int)i, can);
+		}
+		if (users.empty())
+			Item(own, tr("Своих макросов нет"), NULL, 0, false);
 	}
-	if (users.empty())
-		Item(own, tr("Своих макросов нет"), NULL, 0, false);
-	Item(Menu->Items, "-", NULL);
-	Item(Menu->Items, tr("Окно «Макросы»…"), WindowClick, 0,
-		Form1 && Form1->nowIndexCompany >= 0);
+	if (target != 2) {
+		Item(Menu->Items, "-", NULL);
+		Item(Menu->Items, tr("Окно «Макросы»…"), WindowClick, 0,
+			Form1 && Form1->nowIndexCompany >= 0);
+	}
 
 	// the usual commands
 	Item(Menu->Items, "-", NULL);
@@ -321,7 +331,8 @@ void __fastcall TMacroEdit::MacroClick(TObject *Sender) {
 	if (!macrocat::Build(c[it->Tag], macrocat::Defaults(c[it->Tag]), code,
 		close, problem))
 		return;
-	ed->ReadOnly = false;
+	if (TargetOf(ed) != 2)
+		ed->ReadOnly = false;
 	PutMacroCode(ed, S(code), S(close), c[it->Tag].lineStart);
 	if (ed->CanFocus())
 		ed->SetFocus();

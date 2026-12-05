@@ -148,6 +148,10 @@ std::vector<Def> MakeCatalog() {
 	Def message = D("MESSAGE", GLetter);
 	message.headerOnly = true;
 	c.push_back(message);
+	// 1.0.10: the letter without HTML, for the text/plain part
+	Def messageText = D("MESSAGE_TEXT", GLetter);
+	messageText.headerOnly = true;
+	c.push_back(messageText);
 	Def encoding = D("ENCODING", GLetter);
 	encoding.settings = "encoding";
 	c.push_back(encoding);
@@ -189,6 +193,7 @@ std::vector<Def> MakeCatalog() {
 	format.choices = {"dd.mm.yyyy", "d mmmm yyyy", "yyyy-mm-dd", "dd.mm.yyyy hh:nn"};
 	c.push_back(D("DATE", GDate, {format, P("offset", KInt, L"0", -3650, 3650)}));
 	c.push_back(D("DATE_TIME", GDate, {Choice("time", {"now", "random"}, L"now")}));
+	c.push_back(D("TIMEZONE", GDate)); // 1.0.10: "+0300" for Date
 
 	c.push_back(Pair("TAG", GText, KText, L"Hello, world"));
 	c.push_back(Pair("STR", GText, KLines, L"1\n2\n3"));
@@ -200,6 +205,10 @@ std::vector<Def> MakeCatalog() {
 
 	c.push_back(Pair("URL", GEncode, KText, L"a b&c=1"));
 	c.push_back(Pair("BASE64", GEncode, KText, L"Hello"));
+	// 1.0.10: quoted-printable for a body part, RFC 2047 for a header
+	c.push_back(Pair("QP", GEncode, KText, L"Hello, world = 1"));
+	c.push_back(Pair("MIMEWORD", GEncode, KText,
+		L"\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440"));
 	c.push_back(D("HEX", GEncode, {P("code", KInt, L"189", 1, 255)}));
 
 	c.push_back(D("PROXY", GNet));
@@ -790,6 +799,8 @@ bool KnownMacro(const std::wstring &inner,
 	const std::vector<std::wstring> &userNames) {
 	static const wchar_t *exact[] = {L"STR_INVIS", L"STR_OPEN", L"STR_CLOSE",
 		L"RECIPIENTS", L"FROM_NAME", L"MESSAGE", L"RECIPIENT_NAME", L"EMAIL",
+		L"MESSAGE_TEXT", L"TIMEZONE", L"QP_OPEN", L"QP_CLOSE", L"MIMEWORD_OPEN",
+		L"MIMEWORD_CLOSE",
 		L"DATE", L"MESSAGE_ID", L"UUID", L"FROM_ADDRESS", L"SUBJECT",
 		L"ENCODING", L"PROXY", L"LOGIN", L"DOMAIN", L"RESYM_OPEN",
 		L"RESYM_CLOSE", L"TAG_OPEN", L"TAG_CLOSE", L"URL_OPEN", L"URL_CLOSE",

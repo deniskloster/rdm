@@ -50,6 +50,7 @@ USEFORM("Unit24.cpp", Form24);
 #include "SmtpDialogPage.h"
 #include "MacroEdit.h"
 #include "LogPage.h"
+#include "HeaderPresetPage.h"
 #include "MacroGen.h"
 #include "MacroCatalog.h"
 #include <vector>
@@ -1036,6 +1037,102 @@ String MacrosGet(String url) {
 	return ret;
 }
 
+// ---- 1.0.10: the charset of a letter -----------------------------------------
+// The code page for a MIME charset name and the name that goes into the
+// letter; an unknown or empty name -> the Windows code page (as before 1.0.10).
+unsigned LetterCodePage(const String &charset, String &name) {
+	String cs = charset.Trim();
+	unsigned cp = macrogen::CodePageFor(std::string(AnsiString(cs).c_str()));
+	if (cp) {
+		name = cs.LowerCase();
+		if (name == "utf8" || name == "cp1251" || name == "cp1252" ||
+			name == "cp1250" || name == "latin1" || name == "cp866")
+			name = String(macrogen::CharsetForCodePage(cp).c_str());
+		return cp;
+	}
+	cp = GetACP();
+	name = String(macrogen::CharsetForCodePage(cp).c_str());
+	if (name.IsEmpty())
+		name = "windows-" + IntToStr((int)cp);
+	return cp;
+}
+
+
+// The text as bytes of the code page (the Windows code page when the system
+// cannot convert to it). lost: a character had no byte in it and became "?".
+std::string TextBytes(const String &text, unsigned cp, bool *lost = NULL) {
+	if (lost)
+		*lost = false;
+	if (text.IsEmpty())
+		return std::string();
+	for (int pass = 0; pass < 2; pass++) {
+		unsigned page = pass == 0 ? cp : GetACP();
+		int n = WideCharToMultiByte(page, 0, text.c_str(), text.Length(), NULL, 0,
+			NULL, NULL);
+		if (n > 0) {
+			std::string out((size_t)n, '\0');
+			BOOL used = FALSE;
+			bool utf = page == 65001 || page == 1200 || page == 1201;
+			WideCharToMultiByte(page, 0, text.c_str(), text.Length(), &out[0], n,
+				NULL, utf ? NULL : &used);
+			if (lost)
+				*lost = used != FALSE;
+			return out;
+		}
+	}
+	return std::string(AnsiString(text).c_str());
+}
+
+// QP: the charset of its own part - the nearest Content-Type charset before
+// it; when there is none or it is a macro, this letter's {%ENCODING%}; then
+// the Windows code page.
+unsigned QpCodePage(const String &before, const String &encoding,
+	String &name) {
+	std::string cs = macrogen::LastCharset(WOf(before));
+	if (!cs.empty() && macrogen::CodePageFor(cs))
+		return LetterCodePage(String(cs.c_str()), name);
+	return LetterCodePage(encoding, name);
+}
+
+// MIMEWORD: an encoded word names its own charset - this letter's
+// {%ENCODING%} when it is known, otherwise utf-8 (it holds any letter).
+unsigned WordCodePage(const String &encoding, String &name) {
+	if (macrogen::CodePageFor(std::string(AnsiString(encoding.Trim()).c_str())))
+		return LetterCodePage(encoding, name);
+	name = "utf-8";
+	return 65001;
+}
+
+// The bytes of a letter shown as text again (the preview window).
+String WireText(const AnsiString &wire, const String &message) {
+	String charset;
+	unsigned cp = LetterCodePage(String(macrogen::FindCharset(WOf(message)).c_str()),
+		charset);
+	if (wire.IsEmpty())
+		return String();
+	int n = MultiByteToWideChar(cp, 0, wire.c_str(), wire.Length(), NULL, 0);
+	if (n <= 0)
+		return String(wire);
+	String out;
+	out.SetLength(n);
+	MultiByteToWideChar(cp, 0, wire.c_str(), wire.Length(), out.c_str(), n);
+	return out;
+}
+
+// Minutes east of UTC now (daylight saving counted).
+int LocalZoneMinutes() {
+	TIME_ZONE_INFORMATION z;
+	DWORD r = GetTimeZoneInformation(&z);
+	if (r == TIME_ZONE_ID_INVALID)
+		return 0;
+	long bias = z.Bias;
+	if (r == TIME_ZONE_ID_DAYLIGHT)
+		bias += z.DaylightBias;
+	else if (r == TIME_ZONE_ID_STANDARD)
+		bias += z.StandardBias;
+	return (int)-bias;
+}
+
 String DATE_TIME(String Text) {
 	int in;
 	try {
@@ -1581,6 +1678,25 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 				tr("Ошибка в расшифровке макроса MESSAGE"));
 		}
 		try {
+			// 1.0.10: the letter without HTML (text/plain part of a preset)
+			if (macros.Compare("MESSAGE_TEXT") == 0) {
+				outText.Delete(find, macros.Length());
+				// "{%" made of entities (&#123;%) would start a macro again
+				String text = String(macrogen::HtmlToText(WOf(DecodingMessage)).c_str());
+				outText.Insert(StringReplace(text, "{%", "{ %",
+					TReplaceFlags() << rfReplaceAll), find);
+			}
+			else if (macros.Compare("TIMEZONE") == 0) {
+				outText.Delete(find, macros.Length());
+				outText.Insert(String(macrogen::TimeZoneText(LocalZoneMinutes()).c_str()),
+					find);
+			}
+		}
+		catch (...) {
+			WriteLogError(td->IndexCompany, td->nameCompany,
+				tr("Ошибка в расшифровке макроса MESSAGE_TEXT/TIMEZONE"));
+		}
+		try {
 			if (macros.Compare("RECIPIENT_NAME") == 0) {
 				outText.Delete(find, macros.Length());
 				temp = recipient;
@@ -2039,6 +2155,61 @@ String DecodingMacros(UnicodeString Text, UnicodeString DecodingMessage,
 			WriteLogError(td->IndexCompany, td->nameCompany,
 				tr("Ошибка в расшифровке макроса BASE64_OPEN_CLOSE"));
 		}
+		try {
+			// 1.0.10: quoted-printable (a body part) and RFC 2047 (a header),
+			// in the charset of this place of the letter
+			bool qp = macros.Compare("QP_OPEN") == 0;
+			if (qp || macros.Compare("MIMEWORD_OPEN") == 0) {
+				String close = qp ? "{%QP_CLOSE%}" : "{%MIMEWORD_CLOSE%}";
+				outText.Delete(find, macros.Length());
+				tempFind = outText.SubString(find, outText.Length() - find + 1)
+					.Pos(close);
+				if (tempFind > 0) {
+					temp = outText.SubString(find, tempFind - 1);
+					outText.Delete(find, tempFind - 1 + close.Length());
+				}
+				else {
+					temp = outText.SubString(find, outText.Length() - find + 1);
+					outText.Delete(find, outText.Length() - find + 1);
+				}
+				if (temp.Pos("{%") > 0)
+					temp = DecodingMacros(temp, DecodingMessage,
+					DecodingFromName, DecodingFromAddress, DecodingSubject,
+					DecodingEncoding, DecodingBoundary, ProxyHost,
+					recipient, td);
+				String before = outText.SubString(1, find - 1);
+				String charset;
+				std::string out;
+				bool lost = false;
+				if (qp) {
+					unsigned cp = QpCodePage(before, DecodingEncoding, charset);
+					out = macrogen::QuotedPrintable(TextBytes(temp, cp, &lost));
+					if (lost && LogOnce(td->IndexCompany, "charset:" + charset))
+						WriteLogWarn(td->IndexCompany, td->nameCompany,
+							Format(tr("В кодировке %s нет некоторых символов письма: они заменены на «?» (сообщается один раз за запуск)."),
+							ARRAYOFCONST((charset))));
+				}
+				else {
+					unsigned cp = WordCodePage(DecodingEncoding, charset);
+					std::string bytes = TextBytes(temp, cp, &lost);
+					if (lost) { // an encoded word may name its own charset
+						charset = "utf-8";
+						bytes = TextBytes(temp, 65001);
+					}
+					int nl = before.LastDelimiter("\n");
+					String lineStart = before.SubString(nl + 1, before.Length());
+					out = macrogen::EncodedWords(bytes,
+						std::string(AnsiString(charset).c_str()),
+						macrogen::AddressHeaderLine(WOf(lineStart)),
+						lineStart.Length());
+				}
+				outText.Insert(String(out.c_str()), find);
+			}
+		}
+		catch (...) {
+			WriteLogError(td->IndexCompany, td->nameCompany,
+				tr("Ошибка в расшифровке макроса QP/MIMEWORD"));
+		}
 		find = outText.Pos("{%");
 	}
 	delete list;
@@ -2491,9 +2662,17 @@ DkimKeyEntry *FindDkimKey(const std::string &domain) {
 // header (or of fromAddress when the message has no From header).
 AnsiString PrepareWireMessage(const String &message, const String &fromAddress,
 	ThreadData *td) {
-	AnsiString ansi = message;
-	std::string wire = dkim::NormalizeCrlf(std::string(ansi.c_str(),
-		ansi.Length()));
+	// 1.0.10: the bytes of the charset the letter declares (the first
+	// charset=); none or unknown -> the Windows code page, as before
+	String charsetName;
+	unsigned cp = LetterCodePage(String(macrogen::FindCharset(WOf(message)).c_str()),
+		charsetName);
+	bool lost = false;
+	std::string wire = dkim::NormalizeCrlf(TextBytes(message, cp, &lost));
+	if (lost && td && LogOnce(td->IndexCompany, "charset:" + charsetName))
+		WriteLogWarn(td->IndexCompany, td->nameCompany,
+			Format(tr("В кодировке %s нет некоторых символов письма: они заменены на «?» (сообщается один раз за запуск)."),
+			ARRAYOFCONST((charsetName))));
 	if (td->UseDKIM) {
 		// DMARC aligns with the From header, so its domain wins.
 		std::string domain = dkim::FromDomain(wire);
@@ -4017,16 +4196,17 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 				DecodingMessage = "";
 			}
 			else {
+				// 1.0.10: the encoding chosen above, not the text "DecodingEncoding"
 				DecodingMessage =
 					DecodingMacros(td->Messages[rand() % td->CountMessages],
 					"DecodingMessage", DecodingFromName, DecodingFromAddress,
-					DecodingSubject, "DecodingEncoding", DecodingBoundary,
+					DecodingSubject, DecodingEncoding, DecodingBoundary,
 					"127.0.0.1", tr("test@test.ru;Иван Иванов"), td);
 			}
 			DecodingHeader =
 				DecodingMacros(td->Headers[rand() % td->CountHeaders],
 				DecodingMessage, DecodingFromName, DecodingFromAddress,
-				DecodingSubject, "DecodingEncoding", DecodingBoundary,
+				DecodingSubject, DecodingEncoding, DecodingBoundary,
 				"127.0.0.1", tr("test@test.ru;Иван Иванов"), td);
 
 			// Show the message exactly as it would be sent (CRLF, DKIM) and
@@ -4043,7 +4223,8 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			catch (...) {
 				//
 			}
-			Form9->LoadMessHeader(DecodingMessage, wire);
+			// 1.0.10: shown in the letter's own charset (utf-8 too)
+			Form9->LoadMessHeader(DecodingMessage, WireText(wire, DecodingHeader));
 		}
 		else {
 			DWORD id;
@@ -5380,6 +5561,8 @@ void __fastcall TForm1::FormCreate(TObject *Sender) {
 	logPage->FollowBox->SetBounds(12, 62, 200, 17);
 	logPage->RefreshTexts();
 	logPage->ShowCampaign(nowIndexCompany);
+	// 1.0.10: "Preset" after "Macros" on the Headers tab
+	presetButton = new THeaderPresetButton(this, SpeedButton15, SpeedButton16);
 	// 3.8: Ctrl+Space lists the macros of the catalog, in the header too.
 	{
 		std::vector<macrocat::Completion> list = macrocat::Completions();
@@ -5811,6 +5994,8 @@ void __fastcall TForm1::FormClose(TObject *Sender, TCloseAction &Action) {
 	SynEdit2Exit(Form1);
 	if (smtpDialogPage)
 		smtpDialogPage->BeforeSwitch();
+	if (SettingsForm && SettingsForm->PresetPage()) // 1.0.10
+		SettingsForm->PresetPage()->BeforeSwitch();
 	// 3.8: "save" was answered but the user macro could not be saved: stay open
 	if (Form10 && !Form10->UserBeforeSwitch(false))
 		Action = caNone;
@@ -8521,6 +8706,8 @@ void TForm1::ApplyTheme() {
 			macroEdit->ApplyTheme();
 		if (logPage)
 			logPage->ApplyTheme();
+		if (SettingsForm && SettingsForm->PresetPage())
+			SettingsForm->PresetPage()->ApplyTheme();
 	}
 	__finally {
 		SynEdit1->OnChange = change1;
@@ -8682,6 +8869,8 @@ void TForm1::ApplyLanguage() {
 		Form10->RefreshTexts();
 	if (logPage)
 		logPage->RefreshTexts();
+	if (presetButton)
+		presetButton->RefreshTexts();
 	FillTlsProfiles();
 	if (StringGrid3->Visible)
 		FillCampaignSummaryNames();
@@ -8834,6 +9023,10 @@ void __fastcall TForm1::SettingsBtnClick(TObject *Sender) {
 // 2 - what's new, 3 - settings. The settings form is placed inside this
 // window on first use and covers the right side like the what's new panel.
 void TForm1::ShowView(int view) {
+	// 1.0.10: leaving the settings with an unsaved header preset: ask
+	if (view != 3 && CurrentView() == 3 && SettingsForm &&
+		SettingsForm->PresetPage())
+		SettingsForm->PresetPage()->BeforeSwitch();
 	if (view == 3 && SettingsForm && SettingsForm->Parent != this) {
 		SettingsForm->Parent = this;
 		SettingsForm->Align = alClient;

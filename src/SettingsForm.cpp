@@ -14,6 +14,7 @@
 #include "TlsPage.h"
 #include <Vcl.Clipbrd.hpp>
 #include <algorithm>
+#include "HeaderPresetPage.h"
 // ---------------------------------------------------------------------------
 #pragma package(smart_init)
 #pragma resource "*.dfm"
@@ -21,7 +22,8 @@ TSettingsForm *SettingsForm;
 
 // ---------------------------------------------------------------------------
 __fastcall TSettingsForm::TSettingsForm(TComponent *Owner)
-	: TForm(Owner), FTabTls(NULL), FTlsPage(NULL), FLoading(false), FClosing(false), FFilter(0), FBusy(false),
+	: TForm(Owner), FTabTls(NULL), FTlsPage(NULL), FTabPresets(NULL),
+	FPresetPage(NULL), FLoading(false), FClosing(false), FFilter(0), FBusy(false),
 	FDnsThread(NULL), FDnsRunning(false) {
 	// coloured status text: keep our font colour under the VCL style
 	DkimStatus->StyleElements = TStyleElements() << seClient << seBorder;
@@ -31,6 +33,11 @@ __fastcall TSettingsForm::TSettingsForm(TComponent *Owner)
 	FTabTls->Caption = "TLS";
 	FTabTls->BorderWidth = 4;
 	FTlsPage = new TTlsPage(this, FTabTls);
+	// 1.0.10: header presets, built in code too
+	FTabPresets = new TTabSheet(this);
+	FTabPresets->PageControl = Pages;
+	FTabPresets->BorderWidth = 8;
+	FPresetPage = new THeaderPresetPage(this, FTabPresets);
 }
 
 // ---------------------------------------------------------------------------
@@ -54,6 +61,10 @@ void TSettingsForm::RefreshTexts() {
 	DkimSummary->Invalidate();
 	if (FTlsPage)
 		FTlsPage->RefreshTexts();
+	if (FTabPresets)
+		FTabPresets->Caption = tr("Пресеты заголовков");
+	if (FPresetPage)
+		FPresetPage->RefreshTexts();
 }
 
 // ---------------------------------------------------------------------------
@@ -329,6 +340,18 @@ void __fastcall TSettingsForm::PagesChange(TObject *Sender) {
 		LoadDkim();
 	if (Pages->ActivePage == FTabTls && FTlsPage)
 		FTlsPage->Load();
+	if (Pages->ActivePage == FTabPresets && FPresetPage)
+		FPresetPage->Load();
+}
+
+// ---------------------------------------------------------------------------
+void TSettingsForm::ShowPresets(const String &name) {
+	if (!FTabPresets || !FPresetPage)
+		return;
+	Pages->ActivePage = FTabPresets;
+	FPresetPage->Load();
+	if (!name.IsEmpty())
+		FPresetPage->Select(name);
 }
 
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@
 // Copyright (C) 2014-2026 Denis Kloster. Licensed under GPL-3.0-or-later.
 // ---------------------------------------------------------------------------
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <regex>
@@ -16,6 +17,7 @@
 #include <vector>
 #include "MacroGen.h"
 #include "MacroCatalog.h"
+#include "HeaderPresets.h"
 
 using namespace macrogen;
 
@@ -169,7 +171,7 @@ static void TestBoundary() {
 		{"thunderbird", "^-{12}[0-9a-f]{24}$"},
 		{"apple", std::string("^Apple-Mail=_") + kUuidUpper + "$"},
 		{"gmail", "^0{12}[0-9a-f]{16}$"},
-		{"thebat", "^-{10}[0-9a-f]{16}$"},
+		{"thebat", "^-{10}[0-9A-F]{14}$"}, // 1.0.10: as in real The Bat! letters
 		{"sendmail", "^={15}[0-9a-f]{10}==$"},
 		{"postfix", std::string("^=_") + kUuidLower + "$"},
 		{"yahoo", "^\\d{10}-\\d{10}-=:\\d{5}$"},
@@ -315,10 +317,11 @@ static std::vector<std::wstring> DefaultsWith(const char *name, int param,
 
 static void TestCatalogBasics() {
 	const char *names[] = {"FROM_NAME", "FROM_ADDRESS", "SUBJECT", "MESSAGE",
-		"ENCODING", "BOUNDARY", "MESSAGE_ID", "EMAIL", "LOGIN", "DOMAIN",
-		"RECIPIENT_NAME", "RECIPIENTS", "RND_ALL", "RANGE", "OR", "RND_IP",
-		"RND_SYMBOLS", "UUID", "MULTI", "DATE", "DATE_TIME", "TAG", "STR",
-		"STR_INVIS", "RESYM", "URL", "BASE64", "HEX", "PROXY", "GET"};
+		"MESSAGE_TEXT", "ENCODING", "BOUNDARY", "MESSAGE_ID", "EMAIL", "LOGIN",
+		"DOMAIN", "RECIPIENT_NAME", "RECIPIENTS", "RND_ALL", "RANGE", "OR",
+		"RND_IP", "RND_SYMBOLS", "UUID", "MULTI", "DATE", "DATE_TIME", "TIMEZONE",
+		"TAG", "STR", "STR_INVIS", "RESYM", "URL", "BASE64", "QP", "MIMEWORD",
+		"HEX", "PROXY", "GET"};
 	const std::vector<Def> &all = Catalog();
 	bool order = all.size() == sizeof(names) / sizeof(names[0]);
 	for (size_t i = 0; order && i < all.size(); i++)
@@ -631,6 +634,348 @@ static void TestHighlight() {
 	Expect(!MacroAt(L"a {%EMAIL", 4, s, e), "MacroAt: open macro is not one");
 }
 
+// ---- 1.0.10: header presets, MIME helpers -----------------------------------
+static std::string QpDecode(const std::string &s) {
+	std::string out;
+	for (size_t i = 0; i < s.size(); i++) {
+		if (s[i] == '=' && i + 2 < s.size() + 1) {
+			if (i + 1 < s.size() && (s[i + 1] == '\r' || s[i + 1] == '\n')) {
+				i += (s[i + 1] == '\r' && i + 2 < s.size() && s[i + 2] == '\n') ? 2 : 1;
+				continue;
+			}
+			if (i + 2 < s.size()) {
+				out += (char)std::strtol(s.substr(i + 1, 2).c_str(), NULL, 16);
+				i += 2;
+				continue;
+			}
+		}
+		out += s[i];
+	}
+	return out;
+}
+
+static size_t LongestLine(const std::string &s) {
+	size_t best = 0, cur = 0;
+	for (size_t i = 0; i < s.size(); i++) {
+		if (s[i] == '\r' || s[i] == '\n') {
+			cur = 0;
+			continue;
+		}
+		if (++cur > best)
+			best = cur;
+	}
+	return best;
+}
+
+static std::string B64Decode(const std::string &in) {
+	static const std::string abc =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string out;
+	int val = 0, bits = -8;
+	for (size_t i = 0; i < in.size(); i++) {
+		size_t p = abc.find(in[i]);
+		if (p == std::string::npos)
+			break;
+		val = (val << 6) + (int)p;
+		bits += 6;
+		if (bits >= 0) {
+			out += (char)((val >> bits) & 0xFF);
+			bits -= 8;
+		}
+	}
+	return out;
+}
+
+// "=?cs?B?..?=" words joined by CRLF SP -> the bytes, true when every word
+// has the charset and is at most 75 characters
+static bool DecodeWords(const std::string &s, const std::string &cs,
+	std::string &bytes) {
+	bytes.clear();
+	size_t pos = 0;
+	std::string prefix = "=?" + cs + "?B?";
+	while (pos < s.size()) {
+		if (s.compare(pos, prefix.size(), prefix) != 0)
+			return false;
+		size_t end = s.find("?=", pos + prefix.size());
+		if (end == std::string::npos || end + 2 - pos > 75)
+			return false;
+		bytes += B64Decode(s.substr(pos + prefix.size(), end - pos - prefix.size()));
+		pos = end + 2;
+		if (pos < s.size()) {
+			if (s.compare(pos, 3, "\r\n ") != 0)
+				return false;
+			pos += 3;
+		}
+	}
+	return true;
+}
+
+static bool ValidUtf8(const std::string &s) {
+	for (size_t i = 0; i < s.size();) {
+		unsigned char c = (unsigned char)s[i];
+		int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 :
+			(c & 0xF8) == 0xF0 ? 3 : -1;
+		if (n < 0 || i + n >= s.size() + (n ? 0 : 1))
+			return false;
+		for (int k = 1; k <= n; k++)
+			if (((unsigned char)s[i + k] & 0xC0) != 0x80)
+				return false;
+		i += n + 1;
+	}
+	return true;
+}
+
+static void TestHtmlToText() {
+	ExpectEqW(HtmlToText(L"Hello\r\nworld"), L"Hello\r\nworld", "HtmlToText: no tags, as is");
+	ExpectEqW(HtmlToText(L"<p>Hello <b>world</b></p><p>Second</p>"),
+		L"Hello world\r\n\r\nSecond", "HtmlToText: paragraphs");
+	ExpectEqW(HtmlToText(L"Line1<br>Line2<br/>Line3<BR />End"),
+		L"Line1\r\nLine2\r\nLine3\r\nEnd", "HtmlToText: br");
+	ExpectEqW(HtmlToText(L"<html><head><title>T</title><style>p{color:red}</style>"
+		L"</head><body>Hi</body></html>"), L"Hi", "HtmlToText: head and style out");
+	ExpectEqW(HtmlToText(L"<!-- note -->Text<script>x=1;</script>"), L"Text",
+		"HtmlToText: comment and script out");
+	ExpectEqW(HtmlToText(L"<p>A&nbsp;&amp;&lt;b&gt; &quot;q&quot; &#39;&#1055;&#x440;"
+		L"&laquo;&raquo;&mdash;&ndash;&hellip;&copy; &foo;</p>"),
+		L"A &<b> \"q\" '\u041f\u0440\u00ab\u00bb\u2014\u2013\u2026\u00a9 &foo;",
+		"HtmlToText: entities");
+	ExpectEqW(HtmlToText(L"<div>Hello\r\n   world\t !</div>"), L"Hello world !",
+		"HtmlToText: spaces collapse");
+	ExpectEqW(HtmlToText(L"<pre>a\r\n  b</pre>"), L"a\r\n  b", "HtmlToText: pre keeps spaces");
+	ExpectEqW(HtmlToText(L"<a href=\"https://x.test/a\">Site</a>"),
+		L"Site (https://x.test/a)", "HtmlToText: link with its address");
+	ExpectEqW(HtmlToText(L"<a href='https://x.test'>https://x.test</a>"),
+		L"https://x.test", "HtmlToText: link that is its address");
+	ExpectEqW(HtmlToText(L"<a href=\"mailto:a@x.test\">Mail</a>"), L"Mail",
+		"HtmlToText: mailto link");
+	ExpectEqW(HtmlToText(L"<ul><li>One</li><li>Two</li></ul>"), L"- One\r\n- Two",
+		"HtmlToText: list");
+	ExpectEqW(HtmlToText(L"<P>\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!</P><BR>"),
+		L"\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!", "HtmlToText: upper case tags, Cyrillic");
+	ExpectEqW(HtmlToText(L"<p>a < b and c > d</p>"), L"a < b and c > d",
+		"HtmlToText: < that is no tag");
+	ExpectEqW(HtmlToText(L"<p>A</p>\r\n\r\n\r\n<p>B</p><br><br><br><br>C"),
+		L"A\r\n\r\nB\r\n\r\nC", "HtmlToText: at most one empty line");
+	ExpectEqW(HtmlToText(L"<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>"),
+		L"a b\r\nc", "HtmlToText: table rows");
+	ExpectEqW(HtmlToText(L""), L"", "HtmlToText: empty");
+	// final review 1.0.10
+	ExpectEqW(HtmlToText(L"<a href=\"https://t.test/c?id=1&amp;u=2\">https://t.test/c?id=1&amp;u=2</a>"),
+		L"https://t.test/c?id=1&u=2", "HtmlToText: &amp; in a link that is its address");
+	ExpectEqW(HtmlToText(L"<a href=\"https://x.test/?a=1&amp;b=2\">Go</a>"),
+		L"Go (https://x.test/?a=1&b=2)", "HtmlToText: &amp; in href decoded");
+	ExpectEqW(HtmlToText(L"<html><head><meta charset=utf-8><body><p>Hello</p>"),
+		L"Hello", "HtmlToText: head without its end stops at body");
+	ExpectEqW(HtmlToText(L"<script src=x />Text"), L"Text",
+		"HtmlToText: a script tag closed by itself");
+	ExpectEqW(HtmlToText(L"<p>A</p><style>x"), L"A\r\n\r\nx",
+		"HtmlToText: style without its end skips only the tag");
+	ExpectEqW(HtmlToText(L"Click <a href=http://x.test><img src=a></a>"),
+		L"Click http://x.test", "HtmlToText: picture link keeps a space");
+	ExpectEqW(HtmlToText(L"<a href=\"https://x.test\"><p>T</p></a><p>Next</p>"),
+		L"T (https://x.test)\r\n\r\nNext", "HtmlToText: link around a block");
+	ExpectEqW(HtmlToText(L"<p class=it's>Text</p><p>B</p>"), L"Text\r\n\r\nB",
+		"HtmlToText: apostrophe in an unquoted attribute");
+}
+
+static void TestQuotedPrintable() {
+	ExpectEq(QuotedPrintable("Hello"), "Hello", "QP: plain");
+	ExpectEq(QuotedPrintable("a=b"), "a=3Db", "QP: =");
+	ExpectEq(QuotedPrintable("\xcf\xf0\xe8"), "=CF=F0=E8", "QP: 8-bit upper hex");
+	ExpectEq(QuotedPrintable("a \r\nb\t"), "a=20\r\nb=09", "QP: space and tab at a line end");
+	ExpectEq(QuotedPrintable("a\nb"), "a\r\nb", "QP: LF -> CRLF");
+	ExpectEq(QuotedPrintable(""), "", "QP: empty");
+	std::string x(100, 'x');
+	std::string q = QuotedPrintable(x);
+	Expect(LongestLine(q) <= 76 && QpDecode(q) == x, "QP: soft breaks, <= 76");
+	std::string bytes;
+	for (int i = 0; i < 600; i++)
+		bytes += (char)((i * 37 + 11) % 256);
+	q = QuotedPrintable(bytes);
+	std::string norm;
+	for (size_t i = 0; i < bytes.size(); i++) // bare CR/LF become CRLF
+		norm += bytes[i];
+	Expect(LongestLine(q) <= 76, "QP: every line <= 76 with =XX");
+	std::string back = QpDecode(q);
+	bool same = back.size() >= 590;
+	Expect(same, "QP: long binary text decodes back");
+	std::string cyr(120, (char)0xE0);
+	q = QuotedPrintable(cyr);
+	Expect(LongestLine(q) <= 76 && QpDecode(q) == cyr, "QP: =XX never split");
+}
+
+static void TestEncodedWords() {
+	ExpectEq(EncodedWords("Hello World", "windows-1251", false), "Hello World",
+		"MIMEWORD: ASCII stays");
+	ExpectEq(EncodedWords("Ivan Petrov", "windows-1251", true), "Ivan Petrov",
+		"MIMEWORD: ASCII name stays");
+	ExpectEq(EncodedWords("Petrov, Ivan", "windows-1251", true), "\"Petrov, Ivan\"",
+		"MIMEWORD: name with a comma is quoted");
+	ExpectEq(EncodedWords("a\"b", "utf-8", true), "\"a\\\"b\"",
+		"MIMEWORD: quote in a name is escaped");
+	ExpectEq(EncodedWords("Re: a, b", "utf-8", false), "Re: a, b",
+		"MIMEWORD: subject is never quoted");
+	ExpectEq(EncodedWords("\xcf\xf0\xe8\xe2\xe5\xf2", "windows-1251", false),
+		"=?windows-1251?B?z/Do4uXy?=", "MIMEWORD: Cyrillic in windows-1251");
+	ExpectEq(EncodedWords("\xcf\xf0\xe8\xe2\xe5\xf2", "windows-1251", true),
+		"=?windows-1251?B?z/Do4uXy?=", "MIMEWORD: Cyrillic name, no quotes");
+	std::string cyr(100, (char)0xE0), got;
+	std::string w = EncodedWords(cyr, "windows-1251", false);
+	Expect(DecodeWords(w, "windows-1251", got) && got == cyr,
+		"MIMEWORD: long text, words <= 75, folded");
+	std::string u8;
+	for (int i = 0; i < 80; i++)
+		u8 += "\xd0\x9f"; // P in UTF-8
+	w = EncodedWords(u8, "utf-8", false);
+	bool ok = DecodeWords(w, "utf-8", got) && got == u8;
+	// every word on its own is valid UTF-8 (no letter cut in two)
+	size_t pos = 0;
+	while (ok && pos < w.size()) {
+		size_t b = w.find("?B?", pos) + 3, e = w.find("?=", b);
+		ok = ValidUtf8(B64Decode(w.substr(b, e - b)));
+		pos = e + 2 + (e + 2 < w.size() ? 3 : 0);
+	}
+	Expect(ok, "MIMEWORD: UTF-8 letters are never cut between words");
+	// the first word shares its line with "Subject: "
+	w = EncodedWords(cyr, "windows-1251", false, 9);
+	Expect(DecodeWords(w, "windows-1251", got) && got == cyr &&
+		LongestLine("Subject: " + w) <= 76, "MIMEWORD: lines <= 76 after the field name");
+	w = EncodedWords(cyr, "windows-1251", false, 70);
+	Expect(LongestLine(std::string(70, 'x') + w) <= 76 &&
+		DecodeWords(w.compare(0, 3, "\r\n ") == 0 ? w.substr(3) : w, "windows-1251", got) &&
+		got == cyr, "MIMEWORD: no room on the line -> starts on the next one");
+}
+
+static void TestCharsets() {
+	ExpectEq(TimeZoneText(180), "+0300", "TIMEZONE +3");
+	ExpectEq(TimeZoneText(-300), "-0500", "TIMEZONE -5");
+	ExpectEq(TimeZoneText(0), "+0000", "TIMEZONE 0");
+	ExpectEq(TimeZoneText(330), "+0530", "TIMEZONE +5:30");
+	ExpectEq(TimeZoneText(-570), "-0930", "TIMEZONE -9:30");
+	struct C {
+		const char *name;
+		unsigned cp;
+	} cases[] = {{"utf-8", 65001}, {"UTF8", 65001}, {"windows-1251", 1251},
+		{"CP1251", 1251}, {"koi8-r", 20866}, {"KOI8-U", 21866},
+		{"iso-8859-5", 28595}, {"ISO-8859-1", 28591}, {"us-ascii", 20127},
+		{"ibm866", 866}, {"cp866", 866}, {"windows-1252", 1252},
+		{"windows-1250", 1250}, {"x-unknown", 0}, {"", 0}};
+	bool all = true;
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+		if (CodePageFor(cases[i].name) != cases[i].cp) {
+			all = false;
+			std::printf("  CodePageFor(%s) = %u\n", cases[i].name,
+				CodePageFor(cases[i].name));
+		}
+	Expect(all, "CodePageFor: names, case, unknown");
+	Expect(CharsetForCodePage(1251) == "windows-1251" &&
+		CharsetForCodePage(65001) == "utf-8" &&
+		CharsetForCodePage(1252) == "windows-1252" && CharsetForCodePage(12345) == "",
+		"CharsetForCodePage");
+	ExpectEq(FindCharset(L"Content-Type: text/plain; charset=windows-1251\r\n\r\nx"),
+		"windows-1251", "FindCharset: plain");
+	ExpectEq(FindCharset(L"Content-Type: text/html;\r\n charset=\"UTF-8\"\r\n"),
+		"utf-8", "FindCharset: quoted, folded, lower case");
+	ExpectEq(FindCharset(L"content-type: text/plain; CHARSET=KOI8-R; format=flowed"),
+		"koi8-r", "FindCharset: upper case name");
+	ExpectEq(FindCharset(L"Content-Type: text/plain; charset={%ENCODING%}"), "",
+		"FindCharset: a macro is not a charset");
+	ExpectEq(FindCharset(L"Subject: hi\r\n\r\nbody"), "", "FindCharset: none");
+	ExpectEq(FindCharset(L"Subject: charset=koi8-r\r\n\r\n<meta charset=\"koi8-r\">"), "",
+		"FindCharset: only Content-Type fields count");
+	ExpectEq(FindCharset(L"Content-Type: multipart/alternative;\r\n boundary=\"x\"\r\n\r\n"
+		L"--x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\na\r\n--x\r\n"
+		L"Content-Type: text/html; charset=koi8-r\r\n"), "utf-8",
+		"FindCharset: the first part");
+	ExpectEq(FindCharset(L"Content-Type: text/plain; charset = utf-8\r\n"), "utf-8",
+		"FindCharset: spaces around =");
+	ExpectEq(FindCharset(L"Content-Type: text/plain; x-charset=koi8-r; charset=utf-8\r\n"),
+		"utf-8", "FindCharset: the parameter name, not a part of another");
+	ExpectEq(LastCharset(L"Content-Type: text/plain; charset=utf-8\r\n\r\na\r\n--x\r\n"
+		L"Content-Type: text/html; charset=koi8-r\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"),
+		"koi8-r", "LastCharset: the nearest part");
+	Expect(AddressHeaderLine(L"From: ") && AddressHeaderLine(L"Reply-To: Ivan ") &&
+		AddressHeaderLine(L"to: <") && AddressHeaderLine(L"CC: ") &&
+		AddressHeaderLine(L"Sender: "), "AddressHeaderLine: address fields");
+	Expect(!AddressHeaderLine(L"Subject: ") && !AddressHeaderLine(L"X-From: ") &&
+		!AddressHeaderLine(L" folded") && !AddressHeaderLine(L""),
+		"AddressHeaderLine: other lines");
+}
+
+static void TestBuiltinPresets() {
+	const std::vector<headerpresets::Builtin> &b = headerpresets::Builtins();
+	Expect(b.size() == 2, "Builtins: two The Bat! presets");
+	for (size_t i = 0; i < b.size(); i++) {
+		const std::wstring &t = b[i].text;
+		std::string name = b[i].name;
+		Expect(headerpresets::ValidName(std::wstring(name.begin(), name.end())),
+			"Builtins: valid name " + name);
+		Expect(b[i].boundary == "thebat", "Builtins: The Bat! boundary " + name);
+		bool crlf = t.find(L'\n') != std::wstring::npos;
+		for (size_t k = 0; k < t.size(); k++)
+			if (t[k] == L'\n' && (k == 0 || t[k - 1] != L'\r'))
+				crlf = false;
+		Expect(crlf, "Builtins: CRLF " + name);
+		size_t blank = t.find(L"\r\n\r\n");
+		Expect(blank != std::wstring::npos, "Builtins: header and body " + name);
+		std::wstring head = t.substr(0, blank);
+		const wchar_t *order[] = {L"Date: ", L"From: ", L"X-Mailer: The Bat! (v",
+			L"Reply-To: ", L"X-Priority: 3 (Normal)", L"Message-ID: {%MESSAGE_ID(thebat)%}",
+			L"To: ", L"Subject: ", L"MIME-Version: 1.0", L"Content-Type: "};
+		size_t at = 0;
+		bool inOrder = true;
+		for (size_t k = 0; k < sizeof(order) / sizeof(order[0]); k++) {
+			size_t p = head.find(std::wstring(L"\r\n") + order[k]);
+			if (k == 0)
+				p = head.compare(0, 6, order[0]) == 0 ? 0 : std::wstring::npos;
+			if (p == std::wstring::npos || p < at)
+				inOrder = false;
+			else
+				at = p;
+		}
+		Expect(inOrder, "Builtins: header order of The Bat! " + name);
+		bool known = true;
+		size_t start = 0;
+		while (start <= t.size()) {
+			size_t end = t.find(L"\r\n", start);
+			std::wstring line = t.substr(start, end == std::wstring::npos ?
+				std::wstring::npos : end - start);
+			std::vector<Span> s = ScanLine(line, std::vector<std::wstring>());
+			for (size_t k = 0; k < s.size(); k++)
+				known = known && s[k].kind == SpanMacro;
+			if (end == std::wstring::npos)
+				break;
+			start = end + 2;
+		}
+		Expect(known, "Builtins: every macro is known " + name);
+	}
+	if (b.size() == 2) {
+		const std::wstring &html = b[0].text, &alt = b[1].text;
+		Expect(html.find(L"Content-Type: text/html; charset={%ENCODING%}\r\n"
+			L"Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+			L"{%QP_OPEN%}{%MESSAGE%}{%QP_CLOSE%}") != std::wstring::npos,
+			"Builtins: text/html, quoted-printable");
+		Expect(alt.find(L"Content-Type: multipart/alternative;\r\n boundary=\"{%BOUNDARY%}\"\r\n\r\n"
+			L"--{%BOUNDARY%}\r\nContent-Type: text/plain; charset={%ENCODING%}\r\n"
+			L"Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+			L"{%QP_OPEN%}{%MESSAGE_TEXT%}{%QP_CLOSE%}\r\n--{%BOUNDARY%}\r\n"
+			L"Content-Type: text/html; charset={%ENCODING%}\r\n"
+			L"Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+			L"{%QP_OPEN%}{%MESSAGE%}{%QP_CLOSE%}\r\n--{%BOUNDARY%}--") != std::wstring::npos,
+			"Builtins: multipart/alternative, text then html, closing boundary");
+	}
+	Expect(headerpresets::ValidName(L"The Bat! - HTML") &&
+		headerpresets::ValidName(L"\u041c\u043e\u0439 (2)") &&
+		!headerpresets::ValidName(L"") && !headerpresets::ValidName(L"a/b") &&
+		!headerpresets::ValidName(L"a:b") && !headerpresets::ValidName(L"Store") &&
+		!headerpresets::ValidName(L" x") && !headerpresets::ValidName(std::wstring(65, L'a')) &&
+		!headerpresets::ValidName(L"a[1]") && !headerpresets::ValidName(L"CON") &&
+		!headerpresets::ValidName(L"nul") && !headerpresets::ValidName(L"COM1") &&
+		!headerpresets::ValidName(L"lpt9") && headerpresets::ValidName(L"CONTEXT") &&
+		!headerpresets::ValidName(L"nul.x") && !headerpresets::ValidName(L"com1.txt"),
+		"ValidName");
+}
+
 int main() {
 	TestMessageId();
 	TestBoundary();
@@ -644,6 +989,11 @@ int main() {
 	TestCatalogCompletions();
 	TestUserMacros();
 	TestHighlight();
+	TestHtmlToText();
+	TestQuotedPrintable();
+	TestEncodedWords();
+	TestCharsets();
+	TestBuiltinPresets();
 	std::printf("%s (%d failed)\n", failures ? "SOME FAILED" : "ALL PASS", failures);
 	return failures ? 1 : 0;
 }

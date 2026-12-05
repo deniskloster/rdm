@@ -868,3 +868,44 @@ SMTP-серверов	SMTP servers
 Нет ни одного рабочего прокси: тест не отправлен.	No working proxy: the test was not sent.
 масок фильтра	masks of the filter
 фильтров	filters
+В кодировке %s нет некоторых символов письма: они заменены на «?» (сообщается один раз за запуск).	The %s charset has no room for some characters of the letter: they became "?" (said once per run).
+Вернуть встроенные	Restore built-ins
+Встроенные пресеты записаны	The built-in presets are written
+Дата и время для заголовка Date: «Mon, 30 Nov 2026 14:05:09», без часового пояса. Пояс компьютера даёт макрос TIMEZONE: Date: {%DATE_TIME(0)%} {%TIMEZONE%}	Date and time for the Date header: "Mon, 30 Nov 2026 14:05:09", without the time zone. The TIMEZONE macro gives the zone of this computer: Date: {%DATE_TIME(0)%} {%TIMEZONE%}
+Заголовок «%s» заполнен пресетом «%s».	The "%s" header is filled with the "%s" preset.
+Заменить текст заголовка «%s» пресетом «%s»?	Replace the text of the "%s" header with the "%s" preset?
+Записать встроенные пресеты The Bat! заново (их правки пропадут)	Write the built-in The Bat! presets again (their edits are lost)
+Записать встроенные пресеты The Bat! заново? Их правки пропадут, остальные пресеты не изменятся.	Write the built-in The Bat! presets again? Their edits are lost; the other presets stay as they are.
+Заполнить выбранный заголовок пресетом (настройки, вкладка «Пресеты заголовков»)	Fill the selected header with a preset (settings, the "Header presets" tab)
+Клонировать пресет	Clone the preset
+Клонировать	Clone
+Кодирование quoted-printable	Quoted-printable encoding
+Кодирование для заголовка (RFC 2047)	Header encoding (RFC 2047)
+Кодирует русский текст в заголовке (тема, имя отправителя) по RFC 2047: =?windows-1251?B?…?=. Латиница остаётся как есть. «Вставить» оборачивает выделенный текст.	Encodes non-Latin text in a header (subject, sender name) by RFC 2047: =?windows-1251?B?…?=. Latin text stays as it is. "Insert" wraps the selected text.
+Кодирует текст части письма в quoted-printable, как почтовые программы: строки не длиннее 76 знаков, кодировка — из charset этой части (или ENCODING). «Вставить» оборачивает выделенный текст.	Encodes the text of a letter part as quoted-printable, as mail programs do: lines up to 76 characters, the charset of this part (or ENCODING). "Insert" wraps the selected text.
+копия	copy
+Название пресета:	Preset name:
+Настроить пресеты…	Edit presets…
+Не менять	Keep as is
+Не удалось записать файл пресета.	Could not write the preset file.
+Не удалось переименовать пресет.	Could not rename the preset.
+Не удалось прочитать файл пресета.	Could not read the preset file.
+Не удалось удалить файл пресета.	Could not delete the preset file.
+Новый пресет	New preset
+Новый	New
+Ошибка в расшифровке макроса MESSAGE_TEXT/TIMEZONE	Error expanding the MESSAGE_TEXT/TIMEZONE macro
+Ошибка в расшифровке макроса QP/MIMEWORD	Error expanding the QP/MIMEWORD macro
+Переименовать пресет	Rename the preset
+Пресет — весь шаблон письма: заголовки и тело ({%MESSAGE%}). Кнопка «Пресет» на вкладке «Заголовок» кампании заполняет им выбранный заголовок.	A preset is a whole letter template: headers and body ({%MESSAGE%}). The "Preset" button on the campaign Headers tab fills the selected header with it.
+Пресет с таким названием уже есть.	A preset with this name already exists.
+Пресетов нет	No presets
+Пресеты заголовков	Header presets
+Сохранить изменения пресета «%s»?	Save the changes of the "%s" preset?
+Текст письма без HTML	Letter text without HTML
+Текст письма с вкладки «Тело письма» без HTML-тегов: для части text/plain письма из двух частей (multipart/alternative). Ставится только в заголовок.	The letter text from the Message tab without HTML tags: for the text/plain part of a two-part letter (multipart/alternative). Goes into the header only.
+Удалить пресет «%s»?	Delete the "%s" preset?
+Формат boundary кампании тоже сменится на формат пресета.	The campaign boundary format will change to the preset's one too.
+Формат boundary при заполнении:	Boundary format when filling:
+Часовой пояс этого компьютера для заголовка Date, например +0300: Date: {%DATE_TIME(0)%} {%TIMEZONE%}	The time zone of this computer for the Date header, for example +0300: Date: {%DATE_TIME(0)%} {%TIMEZONE%}
+Часовой пояс	Time zone
+Такое название пресета не подходит: не больше 64 знаков, без знаков / : * ? < > | [ ], обратной косой черты и кавычек, не имя устройства Windows (CON, NUL…), без пробела в начале или в конце.	This preset name does not fit: up to 64 characters, no / : * ? < > | [ ], backslash or quotes, not a Windows device name (CON, NUL…), no space at the start or the end.

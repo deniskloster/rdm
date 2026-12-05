@@ -116,6 +116,14 @@ String MacroTitle(const std::string &n) {
 		return tr("Тема письма");
 	if (n == "MESSAGE")
 		return tr("Текст письма");
+	if (n == "MESSAGE_TEXT")
+		return tr("Текст письма без HTML");
+	if (n == "TIMEZONE")
+		return tr("Часовой пояс");
+	if (n == "QP")
+		return tr("Кодирование quoted-printable");
+	if (n == "MIMEWORD")
+		return tr("Кодирование для заголовка (RFC 2047)");
 	if (n == "ENCODING")
 		return tr("Кодировка");
 	if (n == "BOUNDARY")
@@ -180,6 +188,14 @@ String MacroDesc(const std::string &n) {
 		return tr("Тема этого письма.");
 	if (n == "MESSAGE")
 		return tr("Текст письма с вкладки «Тело письма». Ставится только в заголовок, туда, где начинается текст.");
+	if (n == "MESSAGE_TEXT")
+		return tr("Текст письма с вкладки «Тело письма» без HTML-тегов: для части text/plain письма из двух частей (multipart/alternative). Ставится только в заголовок.");
+	if (n == "TIMEZONE")
+		return tr("Часовой пояс этого компьютера для заголовка Date, например +0300: Date: {%DATE_TIME(0)%} {%TIMEZONE%}");
+	if (n == "QP")
+		return tr("Кодирует текст части письма в quoted-printable, как почтовые программы: строки не длиннее 76 знаков, кодировка — из charset этой части (или ENCODING). «Вставить» оборачивает выделенный текст.");
+	if (n == "MIMEWORD")
+		return tr("Кодирует русский текст в заголовке (тема, имя отправителя) по RFC 2047: =?windows-1251?B?…?=. Латиница остаётся как есть. «Вставить» оборачивает выделенный текст.");
 	if (n == "ENCODING")
 		return tr("Кодировка из списка кампании (ниже). Например: Content-Type: text/plain; charset={%ENCODING%}");
 	if (n == "BOUNDARY")
@@ -213,7 +229,7 @@ String MacroDesc(const std::string &n) {
 	if (n == "DATE")
 		return tr("Дата компьютера в нужном виде со сдвигом в днях. dd — день, mm — месяц, mmmm — месяц словом («декабря»), yyyy — год, hh:nn:ss — время. Буквы d и m в формате всегда заменяются.");
 	if (n == "DATE_TIME")
-		return tr("Дата и время для заголовка Date: «Mon, 30 Nov 2026 14:05:09», без часового пояса. Допишите его сами: Date: {%DATE_TIME(0)%} +0300");
+		return tr("Дата и время для заголовка Date: «Mon, 30 Nov 2026 14:05:09», без часового пояса. Пояс компьютера даёт макрос TIMEZONE: Date: {%DATE_TIME(0)%} {%TIMEZONE%}");
 	if (n == "TAG")
 		return tr("Расставляет внутри текста случайные HTML-теги жирного, курсива и подчёркивания. «Вставить» оборачивает выделенный текст.");
 	if (n == "STR")

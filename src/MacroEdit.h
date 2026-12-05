@@ -27,7 +27,8 @@ class TMacroEdit : public TComponent {
 public:
 	__fastcall TMacroEdit(TComponent *owner);
 	// target 0 the letter, 1 the header (header-only macros are grey in the
-	// letter).
+	// letter), 2 an editor outside the campaign (header presets: always open,
+	// no "edit in the Macros window").
 	void Attach(Synedit::TSynEdit *editor, int target);
 	void ApplyTheme();
 	// For /uishots: the menu as a right click on `editor` builds it, and the

@@ -42,6 +42,9 @@
 #include "SmtpDialogPage.h"
 #include "MacroEdit.h"
 #include "LogPage.h"
+#include "HeaderPresetPage.h"
+#include "HeaderPresetStore.h"
+#include "HeaderPresets.h"
 #include "SendLog.h"
 
 extern String GeneratedNameLogs[200]; // Unit1.cpp: the run of each campaign
@@ -760,6 +763,65 @@ private:
 				Form1->Edit11->Text = "{%RND_BOUNDARY(" + arg.SubString(10, 50) +
 					")%}";
 				Log("sendtest boundary " + Form1->Edit11->Text);
+			}
+			else if (arg.Pos("letter=") == 1) { // 1.0.10: letter text from a file
+				std::unique_ptr<TStringList> l(new TStringList);
+				try {
+					l->LoadFromFile(arg.SubString(8, 500));
+					if (Form1->CheckListBox1->Items->Count) {
+						Form1->CheckListBox1->ItemIndex = 0;
+						Form1->CheckListBox1Click(Form1->CheckListBox1);
+						for (int k = 0; k < Form1->CheckListBox1->Items->Count; k++)
+							Form1->CheckListBox1->Checked[k] = k == 0;
+						Form1->CheckListBox1ClickCheck(Form1->CheckListBox1);
+						Form1->SynEdit1->ReadOnly = false;
+						Form1->SynEdit1->Text = l->Text;
+						Form1->SynEdit1Exit(Form1->SynEdit1);
+					}
+					Log("sendtest letter " + IntToStr(l->Count) + " lines");
+				}
+				catch (Exception &e) {
+					Log("sendtest letter error " + e.Message);
+				}
+			}
+			else if (arg.Pos("fields=") == 1) {
+				// 1.0.10: name=, address=, subject=, encoding= lines of a file
+				std::unique_ptr<TStringList> f(new TStringList);
+				try {
+					f->LoadFromFile(arg.SubString(8, 500));
+					TComboBox *box[] = {Form1->ComboBox1, Form1->ComboBox2,
+						Form1->ComboBox3, Form1->ComboBox7};
+					const char *keys[] = {"name", "address", "subject", "encoding"};
+					for (int k = 0; k < 4; k++) {
+						String v = f->Values[keys[k]];
+						if (v.IsEmpty())
+							continue;
+						box[k]->Items->Clear();
+						box[k]->Items->Add(v);
+						box[k]->ItemIndex = 0;
+					}
+					Form1->CheckBox1->Checked = false;
+					Form1->CheckBox2->Checked = false;
+					Form1->CheckBox3->Checked = false;
+					Log("sendtest fields " + f->CommaText);
+				}
+				catch (Exception &e) {
+					Log("sendtest fields error " + e.Message);
+				}
+			}
+			else if (arg.Pos("preset=") == 1) { // 1.0.10: a header preset
+				if (Form1->CheckListBox2->Items->Count) {
+					Form1->CheckListBox2->ItemIndex = 0;
+					Form1->CheckListBox2Click(Form1->CheckListBox2);
+					for (int k = 0; k < Form1->CheckListBox2->Items->Count; k++)
+						Form1->CheckListBox2->Checked[k] = k == 0;
+					Form1->CheckListBox2ClickCheck(Form1->CheckListBox2);
+				}
+				Form1->presetButton->AutoConfirm = true;
+				bool ok = Form1->presetButton->Apply(StringReplace(arg.SubString(8, 200),
+					"_", " ", TReplaceFlags() << rfReplaceAll));
+				Log("sendtest preset " + arg.SubString(8, 200) + " " + IntToStr((int)ok) +
+					" boundary " + Form1->Edit11->Text);
 			}
 			else if (arg.Pos("header=") == 1) { // 3.8: header template from a file
 				TStringList *h = new TStringList;
@@ -2030,6 +2092,179 @@ private:
 		Log("logtest done: " + IntToStr(logFails) + " failed");
 	}
 
+	// 1.0.10: /uishots <dir> presettest - header presets: the settings tab
+	// (built-ins, clone, rename, names, edit and save, the question on
+	// switching, new, boundary, delete, restore) and the "Preset" button of
+	// the Headers tab (fill, question, boundary format, the letter it makes).
+	int presetFails;
+	void PresetCheck(const String &what, bool ok, const String &got) {
+		if (!ok)
+			presetFails++;
+		Log(String("presettest ") + (ok ? "PASS " : "FAIL ") + what + " [" + got + "]");
+	}
+
+	void PresetTest() {
+		presetFails = 0;
+		SelectFirstCampaign();
+		Pump(300);
+		int i = Form1->nowIndexCompany;
+		const String html = "The Bat! - HTML", alt = "The Bat! - HTML + text";
+		const std::vector<headerpresets::Builtin> &b = headerpresets::Builtins();
+		String altText = b.size() > 1 ? String(b[1].text.c_str()) : String();
+		Form1->ShowView(3);
+		SettingsForm->ShowPresets("");
+		Pump(300);
+		THeaderPresetPage *pg = SettingsForm->PresetPage();
+		pg->AutoConfirm = true;
+		PresetCheck("the built-ins are there", pg->List->Items->IndexOf(html) >= 0 &&
+			pg->List->Items->IndexOf(alt) >= 0, IntToStr(pg->List->Items->Count));
+		PresetCheck("built-ins give the The Bat! boundary",
+			presetstore::Boundary(html) == "thebat" && presetstore::Boundary(alt) == "thebat",
+			presetstore::Boundary(html));
+		pg->Select(alt);
+		Pump(100);
+		Capture(Form1, "presets_settings");
+		PresetCheck("the editor shows the preset", pg->Editor->Text.Trim() ==
+			altText.Trim(), IntToStr(pg->Editor->Text.Length()));
+		PresetCheck("clone", pg->ClonePreset("rdm-test-clone") &&
+			presetstore::Exists("rdm-test-clone") &&
+			presetstore::Boundary("rdm-test-clone") == "thebat" &&
+			pg->Editor->Text.Trim() == altText.Trim(), pg->Current());
+		PresetCheck("rename", pg->RenamePreset("rdm-test-renamed") &&
+			presetstore::Exists("rdm-test-renamed") &&
+			!presetstore::Exists("rdm-test-clone") &&
+			presetstore::Boundary("rdm-test-renamed") == "thebat", pg->Current());
+		PresetCheck("a name with / is refused", !pg->NewPreset("a/b") &&
+			!pg->LastMessage.IsEmpty(), pg->LastMessage);
+		PresetCheck("a taken name is refused", !pg->NewPreset("RDM-TEST-RENAMED"),
+			pg->LastMessage);
+		pg->Editor->Text = "Subject: test\r\n\r\n{%MESSAGE%}\r\n";
+		bool dirty = pg->Dirty();
+		String saved;
+		PresetCheck("edit and save", dirty && pg->SaveCurrent() &&
+			presetstore::Load("rdm-test-renamed", saved) &&
+			saved.Pos("Subject: test") == 1 && !pg->Dirty(), saved);
+		pg->Editor->Text = "X-Test: 1\r\n";
+		pg->Select(html); // unsaved: the question, "yes" saves
+		presetstore::Load("rdm-test-renamed", saved);
+		PresetCheck("switching with an unsaved edit saves it (yes)",
+			saved.Pos("X-Test: 1") == 1 && pg->Current() == html, saved);
+		// final review 1.0.10 #3: "no" drops the edit, the question does not come back
+		pg->Editor->Text = "X-Dropped: 1\r\n";
+		pg->ConfirmAnswer = false;
+		pg->BeforeSwitch();
+		pg->ConfirmAnswer = true;
+		String kept;
+		presetstore::Load(pg->Current(), kept);
+		PresetCheck("\"no\" drops the unsaved edit", !pg->Dirty() &&
+			pg->Editor->Text.Pos("X-Dropped") == 0 && kept.Pos("X-Dropped") == 0,
+			pg->Editor->Text.SubString(1, 40));
+		PresetCheck("new empty preset", pg->NewPreset("rdm-test-new") &&
+			presetstore::Exists("rdm-test-new") && pg->Editor->Text.Trim().IsEmpty() &&
+			presetstore::Boundary("rdm-test-new").IsEmpty(), pg->Current());
+		pg->BoundaryBox->ItemIndex = 2; // outlook
+		pg->BoundaryBox->OnChange(pg->BoundaryBox);
+		PresetCheck("the boundary format is kept", presetstore::Boundary("rdm-test-new") ==
+			"outlook", presetstore::Boundary("rdm-test-new"));
+		PresetCheck("delete", pg->DeletePreset() && !presetstore::Exists("rdm-test-new"),
+			pg->Current());
+		presetstore::Save(html, "changed");
+		pg->RestoreBuiltins();
+		String back;
+		presetstore::Load(html, back);
+		PresetCheck("restore the built-ins", b.size() > 0 &&
+			back == String(b[0].text.c_str()), IntToStr(back.Length()));
+		presetstore::Remove("rdm-test-renamed");
+
+		// the "Preset" button of the Headers tab
+		Form1->ShowView(0);
+		Form1->PageControl2->ActivePageIndex = 1;
+		Pump(200);
+		THeaderPresetButton *btn = Form1->presetButton;
+		btn->AutoConfirm = true;
+		PresetCheck("the button sits between Macros and Preview",
+			btn->Button->Left > Form1->SpeedButton15->Left + Form1->SpeedButton15->Width &&
+			Form1->SpeedButton16->Left > btn->Button->Left + btn->Button->Width,
+			IntToStr(btn->Button->Left) + "/" + IntToStr(Form1->SpeedButton16->Left));
+		btn->BuildMenu();
+		PresetCheck("the menu lists the presets and the setup item",
+			btn->Menu->Items->Count == (int)presetstore::Names().size() + 2,
+			IntToStr(btn->Menu->Items->Count));
+		Capture(Form1, "presets_headers");
+		String keepHeader = Form1->SynEdit2->Text, keepBoundary = Form1->Edit11->Text;
+		PresetCheck("a header template is selected", Form1->CheckListBox2->ItemIndex >= 0,
+			IntToStr(Form1->CheckListBox2->ItemIndex));
+		bool applied = btn->Apply(alt);
+		PresetCheck("fill: asks before replacing, puts the preset, sets the boundary",
+			applied && btn->LastMessage.Pos(alt) > 0 &&
+			Form1->SynEdit2->Text.Trim() == altText.Trim() &&
+			Form1->Edit11->Text == "{%RND_BOUNDARY(thebat)%}",
+			Form1->Edit11->Text + " | " + btn->LastMessage);
+		Pump(100);
+		Capture(Form1, "presets_filled");
+		String letter = ExpandMacroSample(Form1->SynEdit2->Text, i, SamplePreview);
+		String bnd;
+		int at = letter.Pos("boundary=\"");
+		if (at > 0) {
+			bnd = letter.SubString(at + 10, letter.Length());
+			bnd = bnd.SubString(1, bnd.Pos("\"") - 1);
+		}
+		int count = 0;
+		for (int p = letter.Pos(bnd); bnd.Length() > 0 && p > 0;) {
+			count++;
+			String rest = letter.SubString(p + bnd.Length(), letter.Length());
+			int q = rest.Pos(bnd);
+			p = q > 0 ? p + bnd.Length() + q - 1 : 0;
+		}
+		bool bndOk = bnd.Length() == 24 && bnd.SubString(1, 10) == "----------";
+		for (int k = 11; bndOk && k <= bnd.Length(); k++)
+			bndOk = (bnd[k] >= '0' && bnd[k] <= '9') || (bnd[k] >= 'A' && bnd[k] <= 'F');
+		PresetCheck("the letter: The Bat! boundary 4 times, no macro left",
+			bndOk && count == 4 && letter.Pos("{%") == 0, bnd + " x" + IntToStr(count));
+		PresetCheck("the letter: X-Mailer, Message-ID, zone, quoted-printable",
+			letter.Pos("X-Mailer: The Bat! (v") > 0 && letter.Pos("Message-ID: <") > 0 &&
+			letter.Pos("Content-Transfer-Encoding: quoted-printable") > 0 &&
+			(letter.Pos(" +") > 0 || letter.Pos(" -") > 0) &&
+			letter.Pos("Content-Type: text/plain; charset=") > 0, letter.SubString(1, 200));
+		Log("presettest letter begin");
+		std::unique_ptr<TStringList> lines(new TStringList);
+		lines->Text = letter;
+		for (int k = 0; k < lines->Count && k < 40; k++)
+			Log("presettest letter: " + lines->Strings[k]);
+		// final review 1.0.10 #4: a character the charset has no byte for
+		std::unique_ptr<TStringList> subj(new TStringList), enc(new TStringList);
+		subj->Assign(Form1->ComboBox3->Items);
+		enc->Assign(Form1->ComboBox7->Items);
+		int subjAt = Form1->ComboBox3->ItemIndex, encAt = Form1->ComboBox7->ItemIndex;
+		Form1->ComboBox3->Items->Text = String(L"Sale \x2605 \x0441\x043a\x0438\x0434\x043a\x0430");
+		Form1->ComboBox3->ItemIndex = 0;
+		Form1->ComboBox7->Items->Text = "windows-1251";
+		Form1->ComboBox7->ItemIndex = 0;
+		unsigned long long logFrom = CampaignLog(i).Next();
+		String word = ExpandMacroSample("Subject: {%MIMEWORD_OPEN%}{%SUBJECT%}{%MIMEWORD_CLOSE%}",
+			i, SamplePreview);
+		PresetCheck("MIMEWORD: a star not in windows-1251 -> the word goes in utf-8",
+			word.Pos("=?utf-8?B?") > 0, word);
+		String part = ExpandMacroSample("Content-Type: text/plain; charset=windows-1251\r\n\r\n"
+			"{%QP_OPEN%}{%SUBJECT%}{%QP_CLOSE%}", i, SamplePreview);
+		bool warned = false;
+		sendlog::Record rec;
+		for (unsigned long long q = logFrom; q < CampaignLog(i).Next(); q++)
+			if (CampaignLog(i).Get(q, rec) && rec.kind == sendlog::KWarn &&
+				rec.text.find(L"windows-1251") != std::wstring::npos)
+				warned = true;
+		PresetCheck("QP: a lost character is said in the log", warned &&
+			part.Pos("=3F") == 0 && part.Pos("?") > 0, part);
+		Form1->ComboBox3->Items->Assign(subj.get());
+		Form1->ComboBox3->ItemIndex = subjAt;
+		Form1->ComboBox7->Items->Assign(enc.get());
+		Form1->ComboBox7->ItemIndex = encAt;
+		Form1->SynEdit2->Text = keepHeader; // OnChange writes the template back
+		Form1->Edit11->Text = keepBoundary;
+		Pump(100);
+		Log("presettest done: " + IntToStr(presetFails) + " failed");
+	}
+
 	void MacrosTest() {
 		SelectFirstCampaign();
 		Pump(300);
@@ -2118,6 +2353,10 @@ private:
 			}
 			if (SameText(arg, "logtest")) {
 				LogTest();
+				return;
+			}
+			if (SameText(arg, "presettest")) {
+				PresetTest();
 				return;
 			}
 			if (SameText(arg, "tlsstore")) {

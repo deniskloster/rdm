@@ -66,6 +66,38 @@ std::wstring RndSymbols(const std::wstring &charset, bool same, int from,
 int MatchUserMacro(const std::wstring &macro,
 	const std::vector<std::wstring> &names);
 
+// ---- 1.0.10: header presets ----
+// MESSAGE_TEXT: the letter as plain text, as a mail program makes the
+// text/plain part of an HTML letter (head, style, script and comments out;
+// br, p, div, li, tr, headings -> line breaks; links "text (address)";
+// entities decoded; at most one empty line). Text without tags is returned
+// as it is.
+std::wstring HtmlToText(const std::wstring &html);
+// Quoted-printable (RFC 2045) of bytes: CRLF line breaks, lines <= 76 with
+// soft breaks, =XX upper case, space or tab at a line end encoded.
+std::string QuotedPrintable(const std::string &bytes);
+// RFC 2047 for a header: ASCII as it is (phrase: quoted when it has
+// specials); otherwise "=?charset?B?...?=" words of at most 75 characters,
+// joined by CRLF SP; UTF-8 letters are not cut between words. column: the
+// characters already on the line ("Subject: "), so it stays within 76.
+std::string EncodedWords(const std::string &bytes, const std::string &charset,
+	bool phrase, int column = 0);
+// "+0300" for 180 minutes east of UTC.
+std::string TimeZoneText(int minutesEast);
+// Windows code page of a MIME charset name (case-insensitive), 0 if unknown.
+unsigned CodePageFor(const std::string &charset);
+// The MIME name of a code page ("windows-1251"), "" if unknown.
+std::string CharsetForCodePage(unsigned codePage);
+// The charset= value of the first Content-Type field (folded lines too) that
+// has one, lower case; "" when none or when it is still a macro. A charset
+// elsewhere (an HTML meta tag, a subject) does not count.
+std::string FindCharset(const std::wstring &text);
+// The same for the last such Content-Type field (the part nearest the end).
+std::string LastCharset(const std::wstring &text);
+// True when the line (from its start up to a macro) is an address field:
+// From, To, Cc, Bcc, Reply-To, Sender, Resent-From, Resent-To.
+bool AddressHeaderLine(const std::wstring &lineStart);
+
 } // namespace macrogen
 
 #endif

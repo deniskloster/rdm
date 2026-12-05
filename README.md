@@ -36,6 +36,13 @@ Telegram notifications go online) and stores all its data next to the executable
   live samples made by the same code that sends, and Insert/Replace into the
   letter or the header (paired macros wrap the selection). It also holds the
   campaign boundary format and encodings, and the campaign's own macros.
+- **Header presets** (Settings → Header presets): whole letter templates
+  that can be created, cloned, renamed and edited; the campaign Headers tab
+  fills the selected header from one with the "Preset" button. Built in:
+  The Bat! text/html and multipart/alternative (text and HTML), with the
+  header order, Message-ID and boundary of real The Bat! letters, RFC 2047
+  subjects and names, quoted-printable parts. A letter goes in the charset
+  its Content-Type names (utf-8, windows-1251, koi8-r...).
 - **Right-click macro menu** in the letter and header editors: every macro by
   group and the campaign's own macros go in at the caret; the macro under the
   caret opens in the Macros window to be edited. Whole macros are highlighted
@@ -238,7 +245,7 @@ and `log_selftest.exe` (the send log: ring, filters, .tsv files).
 `smtp_selftest.cpp`, `macro_selftest.cpp` and `log_selftest.cpp` also build on
 macOS/Linux with
 `clang++ -std=c++17 -Isrc tests/smtp_selftest.cpp src/SmtpDialog.cpp src/SendLogic.cpp`,
-`clang++ -std=c++17 -Isrc tests/macro_selftest.cpp src/MacroGen.cpp src/MacroCatalog.cpp`
+`clang++ -std=c++17 -Isrc tests/macro_selftest.cpp src/MacroGen.cpp src/MacroCatalog.cpp src/HeaderPresets.cpp`
 and `clang++ -std=c++17 -Isrc tests/log_selftest.cpp src/SendLog.cpp`.
 
 ## Translation
@@ -266,7 +273,8 @@ src/               application units: UnitN.cpp / .h / .dfm (Form1 is the main w
                    SmtpDialog.* (SMTP dialog: format, checks, presets, run), SmtpDialogStore.* / SmtpDialogPage.* (campaign file and tab),
                    SendLogic.* (pause gate, recipient batches, checks before a start), MxLookup.* (MX records),
                    MacroGen.* (Message-ID, boundary, UUID, DATE), MacroCatalog.* (macros of the Macros window),
-                   MacroEdit.* (right-click macro menu, highlight), SendLog.* (structured send log), LogPage.* (Log tab)
+                   MacroEdit.* (right-click macro menu, highlight), SendLog.* (structured send log), LogPage.* (Log tab),
+                   HeaderPresets.* / HeaderPresetStore.* / HeaderPresetPage.* (header presets)
 tests/             DKIM, TLS, SMTP, macro and send log self-tests, dkimpy verifier, i18n_check.py (translation check),
                    tls_vectors/ (ClientHello captures of stock Postfix)
 third_party/       vendored Synapse, SynEdit, OpenSSL DLLs (see third_party/README.md)

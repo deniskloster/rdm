@@ -20,6 +20,7 @@
 #include "DkimStore.h"
 
 class TTlsPage;
+class THeaderPresetPage;
 
 class TSettingsForm : public TForm {
 __published:
@@ -111,6 +112,8 @@ __published:
 private:
 	TTabSheet *FTabTls;
 	TTlsPage *FTlsPage;
+	TTabSheet *FTabPresets;           // 1.0.10: header presets
+	THeaderPresetPage *FPresetPage;
 	bool FLoading;
 	bool FClosing;
 	// DKIM tab: every row, the rows shown (indexes into FRows), the summary
@@ -147,6 +150,10 @@ public:
 	void RefreshTexts();
 	TTlsPage *TlsPage() { return FTlsPage; }
 	TTabSheet *TlsSheet() { return FTabTls; }
+	THeaderPresetPage *PresetPage() { return FPresetPage; }
+	TTabSheet *PresetSheet() { return FTabPresets; }
+	// The "Header presets" tab, with `name` selected when it exists.
+	void ShowPresets(const String &name);
 	// Opens the DKIM tab with the domains of one campaign (empty = all).
 	void ShowDkim(const String &campaign);
 	// Called by the DNS check thread on the UI thread.
