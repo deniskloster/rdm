@@ -184,7 +184,12 @@ std::string HeloOrDefault(const std::string &helo, const std::string &from) {
 
 CampaignInput::CampaignInput() : pause(false), mxMode(false), autoMx(false),
 	fromNames(0), fromAddresses(0), subjects(0), encodings(0), mxSelected(-1),
-	headersChecked(0), messagesChecked(0), accounts(0), testRecipient(-1) {
+	headersChecked(0), messagesChecked(0), accounts(0), testRecipient(-1),
+	encodingUsed(true) {
+}
+
+bool UsesMacro(const std::wstring &text, const std::wstring &name) {
+	return !name.empty() && text.find(L"{%" + name + L"%}") != std::wstring::npos;
 }
 
 std::vector<Issue> CheckCampaign(const CampaignInput &in, CheckKind kind) {
@@ -209,7 +214,7 @@ std::vector<Issue> CheckCampaign(const CampaignInput &in, CheckKind kind) {
 		out.push_back(IssFromAddresses);
 	if (in.subjects < 1)
 		out.push_back(IssSubjects);
-	if (in.encodings < 1)
+	if (in.encodingUsed && in.encodings < 1)
 		out.push_back(IssEncodings);
 	if (send) {
 		if (in.mxMode && !in.autoMx && in.mxSelected < 0)

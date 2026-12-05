@@ -838,6 +838,45 @@ int UsableItems(TComboBox *box, bool random) {
 	return box->ItemIndex >= 0 && box->ItemIndex < box->Items->Count ? 1 : 0;
 }
 
+// 1.0.11: does the campaign need an encoding? Only when {%ENCODING%} is in a
+// checked header or letter, a name, address or subject list or the boundary
+// template. Returns where it is ("" = nowhere); a template that cannot be
+// read counts as using it (the old rule).
+String EncodingMacroPlace() {
+	if (Form1->nowIndexCompany < 0)
+		return "?";
+	String dir = ExtractFileDir(ParamStr(0)) + "\\Categories\\" +
+		Form1->companies[Form1->nowIndexCompany];
+	TStringList *file = new TStringList;
+	TCheckListBox *lists[] = {Form1->CheckListBox2, Form1->CheckListBox1};
+	const char *folders[] = {"\\Headers\\", "\\Messages\\"};
+	String place;
+	for (int l = 0; l < 2 && place.IsEmpty(); l++)
+		for (int i = 0; i < lists[l]->Items->Count && place.IsEmpty(); i++) {
+			if (!lists[l]->Checked[i])
+				continue;
+			String name = lists[l]->Items->Strings[i];
+			bool used = true;
+			try {
+				file->LoadFromFile(dir + folders[l] + name);
+				used = sendlogic::UsesMacro(WOf(file->Text), L"ENCODING");
+			}
+			catch (...) {
+				//
+			}
+			if (used)
+				place = Format(l == 0 ? tr("заголовок «%s»") : tr("письмо «%s»"),
+					ARRAYOFCONST((name)));
+		}
+	delete file;
+	if (place.IsEmpty() && sendlogic::UsesMacro(WOf(Form1->ComboBox1->Items->Text +
+		Form1->ComboBox2->Items->Text + Form1->ComboBox3->Items->Text), L"ENCODING"))
+		place = tr("списки имён, адресов или тем");
+	if (place.IsEmpty() && sendlogic::UsesMacro(WOf(Form1->Edit11->Text), L"ENCODING"))
+		place = tr("шаблон boundary");
+	return place;
+}
+
 // The campaign settings before "Start", "Continue", "Test" and "Preview"
 // (3.7): numbers, lists the send threads take from, MX, HELO name, the SMTP
 // dialog. One message per problem; "" when all is fine.
@@ -866,6 +905,8 @@ String Check(sendlogic::CheckKind kind) {
 		in.messagesChecked += Form1->CheckListBox1->Checked[i] ? 1 : 0;
 	for (int i = 0; i < Form1->RichEdit5->Lines->Count; i++)
 		in.accounts += Form1->RichEdit5->Lines->Strings[i].Trim().IsEmpty() ? 0 : 1;
+	String encodingPlace = EncodingMacroPlace();
+	in.encodingUsed = !encodingPlace.IsEmpty();
 	std::vector<sendlogic::Issue> issues = sendlogic::CheckCampaign(in, kind);
 	String error;
 	for (size_t k = 0; k < issues.size(); k++) {
@@ -892,7 +933,11 @@ String Check(sendlogic::CheckKind kind) {
 			error += tr("Не выбрана тема письма");
 			break;
 		case sendlogic::IssEncodings:
-			error += tr("Не выбрана кодировка (окно «Макросы», макрос ENCODING)");
+			if (encodingPlace == "?")
+				error += tr("Не выбрана кодировка (окно «Макросы», макрос ENCODING)");
+			else // 1.0.11: say which template wants it
+				error += Format(tr("Не выбрана кодировка, а макрос {%%ENCODING%%} стоит в: %s. Выберите кодировку в окне «Макросы» (макрос ENCODING) или уберите этот макрос."),
+					ARRAYOFCONST((encodingPlace)));
 			break;
 		case sendlogic::IssMx:
 			error += tr("Не выбран MX-сервер и не включено автоопределение");
@@ -3163,12 +3208,15 @@ DWORD WINAPI MainThreadTest(LPVOID lpParameter) {
 			[rand() % td->tHeaderSettings.tCountSubject], DecodingMessage,
 			DecodingFromName, DecodingFromAddress, DecodingSubject,
 			DecodingEncoding, DecodingBoundary, ProxyHost, recipient, td);
-		DecodingEncoding =
-			DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
-			(rand() % td->tHeaderSettings.tEncodingList->Count),
-			DecodingMessage, DecodingFromName, DecodingFromAddress,
-			DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
-			recipient, td);
+		if (td->tHeaderSettings.tEncodingList->Count == 0)
+			DecodingEncoding = ""; // 1.0.11: no template uses {%ENCODING%}
+		else
+			DecodingEncoding =
+				DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
+				(rand() % td->tHeaderSettings.tEncodingList->Count),
+				DecodingMessage, DecodingFromName, DecodingFromAddress,
+				DecodingSubject, DecodingEncoding, DecodingBoundary, ProxyHost,
+				recipient, td);
 		if (td->UseAuth == false) {
 			DecodingFromAddress =
 				DecodingMacros(td->tHeaderSettings.tFromAddress
@@ -3427,12 +3475,15 @@ DWORD WINAPI MainThread(LPVOID lpParameter) {
 					DecodingMessage, DecodingFromName, DecodingFromAddress,
 					DecodingSubject, DecodingEncoding, DecodingBoundary,
 					ProxyHost, recipient[0], td);
-				DecodingEncoding =
-					DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
-					(rand() % td->tHeaderSettings.tEncodingList->Count),
-					DecodingMessage, DecodingFromName, DecodingFromAddress,
-					DecodingSubject, DecodingEncoding, DecodingBoundary,
-					ProxyHost, recipient[0], td);
+				if (td->tHeaderSettings.tEncodingList->Count == 0)
+					DecodingEncoding = ""; // 1.0.11: no template uses ENCODING
+				else
+					DecodingEncoding =
+						DecodingMacros(td->tHeaderSettings.tEncodingList->operator[]
+						(rand() % td->tHeaderSettings.tEncodingList->Count),
+						DecodingMessage, DecodingFromName, DecodingFromAddress,
+						DecodingSubject, DecodingEncoding, DecodingBoundary,
+						ProxyHost, recipient[0], td);
 				if (td->UseAuth == false)
 					DecodingFromAddress =
 						DecodingMacros(td->tHeaderSettings.tFromAddress
@@ -4116,11 +4167,12 @@ int StartThread(int i, int h, int countBase, String filters[50][100],
 			td->tHeaderSettings.tEncodingList->Text =
 				Form1->ComboBox7->Items->Text;
 		}
-		else {
+		else if (Form1->ComboBox7->ItemIndex >= 0 &&
+			Form1->ComboBox7->ItemIndex < Form1->ComboBox7->Items->Count) {
 			td->tHeaderSettings.tEncodingList->Text =
 				Form1->ComboBox7->Items->operator[]
 				(Form1->ComboBox7->ItemIndex);
-		}
+		} // 1.0.11: nothing chosen -> an empty list, {%ENCODING%} gives ""
 		// Boundary
 		td->tHeaderSettings.tBoundary = Form1->Edit11->Text;
 		td->NumberOfThread = h + 1;

@@ -1028,6 +1028,20 @@ static void TestSendLogic() {
 		c.subjects = 0;
 		Expect(Has(CheckCampaign(c, KindStart), IssSubjects), "no subject chosen");
 		Expect(Has(CheckCampaign(c, KindPreview), IssSubjects), "preview needs subject");
+		// 1.0.11: an encoding is needed only when a template uses {%ENCODING%}
+		c = ok;
+		c.encodings = 0;
+		Expect(Has(CheckCampaign(c, KindPreview), IssEncodings),
+			"ENCODING used (default), none chosen -> issue");
+		c.encodingUsed = false;
+		Expect(!Has(CheckCampaign(c, KindPreview), IssEncodings) &&
+			!Has(CheckCampaign(c, KindStart), IssEncodings),
+			"no template uses ENCODING -> no encoding needed");
+		Expect(UsesMacro(L"Content-Type: text/html; charset={%ENCODING%}\r\n", L"ENCODING"),
+			"UsesMacro: found");
+		Expect(!UsesMacro(L"Content-Type: text/html; charset=utf-8\r\n", L"ENCODING") &&
+			!UsesMacro(L"ENCODING without braces", L"ENCODING") &&
+			!UsesMacro(L"", L"ENCODING"), "UsesMacro: not found");
 		c = ok;
 		c.fromAddresses = 0;
 		Expect(Has(CheckCampaign(c, KindStart), IssFromAddresses), "no sender address");

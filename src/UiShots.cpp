@@ -56,6 +56,7 @@ extern String GeneratedNameLogs[200]; // Unit1.cpp: the run of each campaign
 
 String Check(sendlogic::CheckKind kind);
 bool CheckOrWarn(sendlogic::CheckKind kind);
+String EncodingMacroPlace(); // 1.0.11
 #include "SmtpTls.h"
 #include "TlsPage.h"
 #include "TlsHello.h"
@@ -2255,6 +2256,25 @@ private:
 				warned = true;
 		PresetCheck("QP: a lost character is said in the log", warned &&
 			part.Pos("=3F") == 0 && part.Pos("?") > 0, part);
+		// 1.0.11: an encoding is needed only when a checked template uses it
+		Form1->ComboBox7->Items->Clear();
+		Form1->ComboBox7->ItemIndex = -1;
+		int hi = Form1->CheckListBox2->ItemIndex;
+		String hname = hi >= 0 ? Form1->CheckListBox2->Items->Strings[hi] : String();
+		bool hchecked = hi >= 0 && Form1->CheckListBox2->Checked[hi];
+		Form1->SynEdit2->Text = "Content-Type: text/html; charset=utf-8\r\n\r\n{%MESSAGE%}\r\n";
+		Pump(50);
+		String place = EncodingMacroPlace(), err = ::Check(sendlogic::KindPreview);
+		PresetCheck("no {%ENCODING%} in the header: it needs no encoding", hchecked &&
+			!hname.IsEmpty() && place.Pos(hname) == 0, hname + " | " + place);
+		PresetCheck("... and Preview asks for one only if another template uses it",
+			place.IsEmpty() == (err.Pos("ENCODING") == 0), place + " | " + err);
+		Form1->SynEdit2->Text = "Content-Type: text/html; charset={%ENCODING%}\r\n\r\n{%MESSAGE%}\r\n";
+		Pump(50);
+		place = EncodingMacroPlace();
+		err = ::Check(sendlogic::KindPreview);
+		PresetCheck("{%ENCODING%} in the header, none chosen: the message names the header",
+			place.Pos(hname) > 0 && err.Pos(hname) > 0, err);
 		Form1->ComboBox3->Items->Assign(subj.get());
 		Form1->ComboBox3->ItemIndex = subjAt;
 		Form1->ComboBox7->Items->Assign(enc.get());

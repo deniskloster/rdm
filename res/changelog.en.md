@@ -1,5 +1,8 @@
 # What's new in RDM
 
+## 1.0.11 — 2026-12-06
+- Fixed: Preview, Test and Start asked for an encoding even when no checked template uses the {%ENCODING%} macro (for example, the header says charset=utf-8 directly). Now an encoding is needed only when the macro is used somewhere, and the message names that template.
+
 ## 1.0.10 — 2026-12-05
 - Header presets: a new "Header presets" tab in the settings. A preset is a whole letter template (headers and body); it can be created, cloned, renamed, deleted and edited in an editor with macro highlight and menu; a preset can carry the boundary format it gives the campaign.
 - Ready The Bat! presets: "The Bat! - HTML" (text/html) and "The Bat! - HTML + text" (multipart/alternative: text and HTML). The order and form of the headers follow real letters of The Bat! Professional. "Restore built-ins" brings them back.

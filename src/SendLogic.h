@@ -65,6 +65,7 @@ struct CampaignInput {
 	bool pause, mxMode, autoMx;
 	int fromNames, fromAddresses, subjects, encodings, mxSelected;
 	int headersChecked, messagesChecked, accounts, testRecipient;
+	bool encodingUsed; // 1.0.11: a checked template has {%ENCODING%} (default true)
 	CampaignInput();
 };
 
@@ -77,6 +78,9 @@ enum Issue {
 enum CheckKind { KindStart, KindTest, KindPreview };
 
 std::vector<Issue> CheckCampaign(const CampaignInput &in, CheckKind kind);
+
+// 1.0.11: the text has the macro {%name%} (exact name, as the engine reads it).
+bool UsesMacro(const std::wstring &text, const std::wstring &name);
 
 // 1.0.9: a line of the proxy list: "host:port" or "host:port:login:password"
 // (spaces around allowed); no host, no port 1-65535, a space or a "<" in the

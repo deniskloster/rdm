@@ -909,3 +909,8 @@ SMTP-серверов	SMTP servers
 Часовой пояс этого компьютера для заголовка Date, например +0300: Date: {%DATE_TIME(0)%} {%TIMEZONE%}	The time zone of this computer for the Date header, for example +0300: Date: {%DATE_TIME(0)%} {%TIMEZONE%}
 Часовой пояс	Time zone
 Такое название пресета не подходит: не больше 64 знаков, без знаков / : * ? < > | [ ], обратной косой черты и кавычек, не имя устройства Windows (CON, NUL…), без пробела в начале или в конце.	This preset name does not fit: up to 64 characters, no / : * ? < > | [ ], backslash or quotes, not a Windows device name (CON, NUL…), no space at the start or the end.
+заголовок «%s»	header "%s"
+письмо «%s»	letter "%s"
+списки имён, адресов или тем	the name, address or subject lists
+шаблон boundary	the boundary template
+Не выбрана кодировка, а макрос {%%ENCODING%%} стоит в: %s. Выберите кодировку в окне «Макросы» (макрос ENCODING) или уберите этот макрос.	No encoding chosen, but {%%ENCODING%%} is used in: %s. Choose an encoding in the Macros window (ENCODING macro) or remove this macro.
